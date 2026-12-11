@@ -1,0 +1,144 @@
+import { useState } from 'react';
+import { MN_REJ, MN_ST, can, hackShort, mentorCapacity } from '@hiive/shared';
+import { useApp } from '../../context/AppContext';
+import { AdminShell } from './AdminShell';
+import { Ic } from '../../components/Icons';
+import { PageTransition } from '../../components/MotionPrimitives';
+
+export function MentorsPage() {
+  const { user, adm, updateAdm, logAudit } = useApp();
+  const [stF, setStF] = useState('all');
+  const [rejReason, setRejReason] = useState(MN_REJ[0]);
+
+  if (!user) return null;
+
+  const list = adm.mentors.filter((m) => stF === 'all' || m.status === stF);
+
+  const decideMentor = (id: string, status: 'approved' | 'rejected' | 'pending') => {
+    const mObj = adm.mentors.find((m) => m.id === id);
+    updateAdm((prev) => ({
+      ...prev,
+      mentors: prev.mentors.map((m) =>
+        m.id === id
+          ? {
+              ...m,
+              status,
+              decided: {
+                by: user.name,
+                at: new Date().toLocaleDateString('en-GB'),
+                reason: status === 'rejected' ? rejReason : undefined,
+              },
+            }
+          : m
+      ),
+    }));
+    logAudit(`Mentor ${status}`, `${mObj?.ref || id} · ${mObj?.name || ''}`);
+  };
+
+  const assignedCount = (mid: string) =>
+    adm.apps.filter((a) => (a.mentors || []).some((x) => x.id === mid)).length;
+
+  return (
+    <AdminShell title="Mentors">
+      <PageTransition keyId="adm-mentors">
+        <div className="adm-toolbar">
+          <div className="ev-chips">
+            {[
+              ['all', 'All mentors'],
+              ['pending', 'Pending review'],
+              ['approved', 'Approved'],
+              ['rejected', 'Rejected'],
+            ].map(([k, lbl]) => (
+              <button
+                key={k}
+                type="button"
+                className={`chip${stF === k ? ' on' : ''}`}
+                onClick={() => setStF(k)}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+
+          {can('approveMentor', user) && (
+            <select value={rejReason} onChange={(e) => setRejReason(e.target.value)}>
+              {MN_REJ.map((r) => <option key={r}>{r}</option>)}
+            </select>
+          )}
+        </div>
+
+        <div className="adm-panel">
+          <div className="adm-table-wrap">
+            <table className="adm-table">
+              <thead>
+                <tr>
+                  <th>Ref & Mentor</th>
+                  <th>Organisation</th>
+                  <th>Hackathons</th>
+                  <th>Capacity</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((m) => {
+                  const st = MN_ST[m.status];
+                  const assigned = assignedCount(m.id);
+                  const cap = mentorCapacity(m.hours);
+                  return (
+                    <tr key={m.id}>
+                      <td>
+                        <strong>{m.sal} {m.name}</strong>
+                        <div className="muted" style={{ fontSize: 12 }}><code>{m.ref}</code> · {m.exp} yrs</div>
+                      </td>
+                      <td>
+                        {m.org}
+                        <div className="muted" style={{ fontSize: 12 }}>{m.desig}</div>
+                      </td>
+                      <td>{m.hacks.map(hackShort).join(', ')}</td>
+                      <td>{assigned} / {cap} teams</td>
+                      <td><span className={`pill ${st[1]}`}>{st[0]}</span></td>
+                      <td>
+                        {can('approveMentor', user) && (
+                          <div className="hcard-act">
+                            {m.status !== 'approved' && (
+                              <button
+                                type="button"
+                                className="btn btn-p btn-sm"
+                                onClick={() => decideMentor(m.id, 'approved')}
+                              >
+                                <Ic name="check" size={14} /> Approve
+                              </button>
+                            )}
+                            {m.status === 'pending' && (
+                              <button
+                                type="button"
+                                className="btn btn-s btn-sm"
+                                onClick={() => decideMentor(m.id, 'rejected')}
+                              >
+                                Reject
+                              </button>
+                            )}
+                            {m.status === 'approved' && (
+                              <button
+                                type="button"
+                                className="btn btn-s btn-sm"
+                                onClick={() => decideMentor(m.id, 'pending')}
+                              >
+                                Withdraw approval
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </PageTransition>
+    </AdminShell>
+  );
+}
