@@ -6,7 +6,7 @@ import { clearSession, requireAuth, signAuthToken } from '../middleware/auth.js'
 import { dataStore } from '../services/dataStore.js';
 import { enqueueNotification } from '../services/queueService.js';
 import { sendOtpEmail } from '../services/emailService.js';
-import { getSupabaseAdmin } from '../config/supabase.js';
+import { createSupabaseAuthClient, getSupabaseAdmin } from '../config/supabase.js';
 import { env } from '../config/env.js';
 
 export const authRouter = Router();
@@ -65,8 +65,9 @@ async function findOrHydrateUser(identifier: string, password: string): Promise<
 
   if (!passwordValid && sb) {
     const emailToTry = user?.email || (clean.includes('@') ? clean : '');
-    if (emailToTry) {
-      const { data, error } = await sb.auth.signInWithPassword({
+    const authSb = createSupabaseAuthClient();
+    if (emailToTry && authSb) {
+      const { data, error } = await authSb.auth.signInWithPassword({
         email: emailToTry,
         password,
       });
@@ -288,11 +289,14 @@ authRouter.post('/verify-otp', authLimiter, async (req, res) => {
       if (!adminErr && created?.user?.id) {
         authUserId = created.user.id;
       } else {
-        const { data: signedUp, error: signUpErr } = await sb.auth.signUp({
-          email: entry.email,
-          password: entry.password,
-          options: { data: { name: newUser.name, role: newUser.role, user_id: uid } },
-        });
+        const authSb = createSupabaseAuthClient();
+        const { data: signedUp, error: signUpErr } = authSb
+          ? await authSb.auth.signUp({
+              email: entry.email,
+              password: entry.password,
+              options: { data: { name: newUser.name, role: newUser.role, user_id: uid } },
+            })
+          : { data: { user: null }, error: new Error('Supabase Auth client unavailable') };
         if (signUpErr) {
           console.error('[auth/signup] Supabase Auth error:', signUpErr.message);
         } else {
