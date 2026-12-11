@@ -15,6 +15,7 @@ import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { dataStore } from '../services/dataStore.js';
 import { enqueueNotification } from '../services/queueService.js';
 import { sendTeamStatusEmail } from '../services/emailService.js';
+import { getSupabaseAdmin } from '../config/supabase.js';
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth);
@@ -75,6 +76,30 @@ adminRouter.get('/state', async (req, res) => {
     })),
     audit: can('audit', u) ? state.audit : [],
   });
+});
+
+// Signed download URL for uploaded PDFs and media in Supabase Storage
+adminRouter.get('/files/signed-url', async (req, res) => {
+  const path = String(req.query.path || '').trim();
+  if (!path || path.length > 300 || path.includes('..') || path.startsWith('/')) {
+    res.status(400).json({ error: 'Valid storage path is required' });
+    return;
+  }
+  if (path.includes('/ids/') && !can('pii', req.user!)) {
+    res.status(403).json({ error: 'Missing permission to access identity documents' });
+    return;
+  }
+  const sb = getSupabaseAdmin();
+  if (!sb) {
+    res.status(503).json({ error: 'Supabase Storage is not configured' });
+    return;
+  }
+  const { data, error } = await sb.storage.from('submissions').createSignedUrl(path, 300);
+  if (error || !data?.signedUrl) {
+    res.status(500).json({ error: error?.message || 'Failed to generate download link' });
+    return;
+  }
+  res.json({ signedUrl: data.signedUrl });
 });
 
 // Eligibility screening

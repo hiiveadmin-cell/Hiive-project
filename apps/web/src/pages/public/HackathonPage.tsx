@@ -23,6 +23,7 @@ import { useApp } from '../../context/AppContext';
 import { Ic } from '../../components/Icons';
 import { PageTransition } from '../../components/MotionPrimitives';
 import { apiFetch, hasApiBackend } from '../../lib/api';
+import { uploadSubmissionFile } from '../../lib/upload';
 
 type TabMode = 'overview' | 'register' | 'mentor' | 'results';
 
@@ -59,16 +60,21 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
   const [rMembers, setRMembers] = useState<TeamMember[]>([
     {
       name: '', email: '', mobile: '', org: '', role: 'Team Lead', lead: true,
-      cv: 'lead_cv.pdf', cvt: 'resume', li: '', idt: 'aadhaar', idf: 'aadhaar_masked.pdf', addr: '',
+      cv: 'lead_cv.pdf', cvt: 'resume', li: '', idt: 'aadhaar', idf: '', addr: '',
     },
     {
       name: '', email: '', mobile: '', org: '', role: 'Researcher', lead: false,
-      cv: '', cvt: 'resume', li: '', idt: 'aadhaar', idf: 'member_id.pdf', addr: '',
+      cv: '', cvt: 'resume', li: '', idt: 'aadhaar', idf: '', addr: '',
     },
   ]);
-  const [rDeck, setRDeck] = useState('solution_deck.pdf');
-  const [rVideo, setRVideo] = useState('prototype_demo.mp4');
+  const [rDeck, setRDeck] = useState('');
+  const [rDeckMb, setRDeckMb] = useState(0);
+  const [rDeckPath, setRDeckPath] = useState('');
+  const [rVideo, setRVideo] = useState('');
+  const [rVideoMb, setRVideoMb] = useState(0);
+  const [rVideoPath, setRVideoPath] = useState('');
   const [rVideoSec, setRVideoSec] = useState(210);
+  const [uploadingField, setUploadingField] = useState('');
   const [rProd, setRProd] = useState('No');
   const [rProdDet, setRProdDet] = useState('');
   const [rCitizen, setRCitizen] = useState(true);
@@ -174,11 +180,90 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
           addr: '',
         },
       ]);
+      setRDeck('solution_deck.pdf');
+      setRDeckMb(4.2);
+      setRDeckPath('');
+      setRVideo('prototype_demo.mp4');
+      setRVideoMb(28);
+      setRVideoPath('');
     } else {
       setRTeam('');
       setRTitle('');
       setRProb('');
       setRSol('');
+      setRDeck('');
+      setRDeckMb(0);
+      setRDeckPath('');
+      setRVideo('');
+      setRVideoMb(0);
+      setRVideoPath('');
+    }
+  };
+
+  const handleMemberIdUpload = async (idx: number, file: File | undefined) => {
+    if (!file) return;
+    setRError('');
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      setRError(L(`Member #${idx + 1} ID proof must be a PDF file.`, `सदस्य #${idx + 1} चे ओळखपत्र PDF स्वरूपात असावे.`));
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setRError(L(`Member #${idx + 1} ID PDF must be 10 MB or less.`, `सदस्य #${idx + 1} चे ओळखपत्र PDF १० MB पेक्षा कमी असावे.`));
+      return;
+    }
+    const key = `id-${idx}`;
+    setUploadingField(key);
+    try {
+      const meta = await uploadSubmissionFile(file, 'ids');
+      setRMembers((prev) => prev.map((m, i) => (i === idx ? { ...m, idf: meta.storagePath } : m)));
+    } catch (err) {
+      setRError(err instanceof Error ? err.message : 'Failed to upload ID PDF.');
+    } finally {
+      setUploadingField((cur) => (cur === key ? '' : cur));
+    }
+  };
+
+  const handleDeckUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setRError('');
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      setRError(L('Solution Deck must be a PDF file.', 'सोल्यूशन डेक PDF स्वरूपात असावा.'));
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      setRError(L('Solution Deck PDF must be 15 MB or less.', 'सोल्यूशन डेक PDF १५ MB पेक्षा कमी असावा.'));
+      return;
+    }
+    setUploadingField('deck');
+    try {
+      const meta = await uploadSubmissionFile(file, 'deck');
+      setRDeck(meta.name);
+      setRDeckMb(meta.mb);
+      setRDeckPath(meta.storagePath);
+    } catch (err) {
+      setRError(err instanceof Error ? err.message : 'Failed to upload Solution Deck PDF.');
+    } finally {
+      setUploadingField((cur) => (cur === 'deck' ? '' : cur));
+    }
+  };
+
+  const handleVideoUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setRError('');
+    if (file.size > 50 * 1024 * 1024) {
+      setRError(L('Demo Video must be 50 MB or less.', 'डेमो व्हिडिओ ५० MB पेक्षा कमी असावा.'));
+      return;
+    }
+    setUploadingField('video');
+    try {
+      const meta = await uploadSubmissionFile(file, 'video');
+      setRVideo(meta.name);
+      setRVideoMb(meta.mb);
+      setRVideoPath(meta.storagePath);
+    } catch (err) {
+      setRError(err instanceof Error ? err.message : 'Failed to upload Demo Video.');
+    } finally {
+      setUploadingField((cur) => (cur === 'video' ? '' : cur));
     }
   };
 
@@ -202,7 +287,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
           cvt: 'resume',
           li: '',
           idt: 'aadhaar',
-          idf: 'member_id.pdf',
+          idf: '',
           addr: '',
         });
       }
@@ -241,12 +326,17 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
         }
         if (!m.org.trim()) return L(`Please enter Organisation for ${label}.`, `कृपया ${label} ची संस्था भरा.`);
         if (!m.idt.trim()) return L(`Please select Gov ID Type for ${label}.`, `कृपया ${label} चे शासकीय ओळखपत्र निवडा.`);
-        if (!m.idf.trim()) return L(`Please enter ID File Ref for ${label}.`, `कृपया ${label} चा ओळखपत्र संदर्भ भरा.`);
+        if (!m.idf.trim()) return L(`Please upload the Gov ID PDF for ${label}.`, `कृपया ${label} चे शासकीय ओळखपत्र PDF अपलोड करा.`);
+      }
+      if (uploadingField.startsWith('id-')) {
+        return L('Please wait for the ID PDF upload to finish.', 'कृपया ओळखपत्र PDF अपलोड पूर्ण होईपर्यंत थांबा.');
       }
     } else if (step === 4) {
-      if (!rDeck.trim()) return L('Please provide the Solution Deck file reference.', 'कृपया सोल्यूशन डेक संदर्भ भरा.');
-      if (!rVideo.trim()) return L('Please provide the Demo Video file reference.', 'कृपया डेमो व्हिडिओ संदर्भ भरा.');
-      if (!rVideoSec || rVideoSec <= 0 || rVideoSec > 300) {
+      if (uploadingField === 'deck' || uploadingField === 'video') {
+        return L('Please wait for file upload to finish.', 'कृपया फाइल अपलोड पूर्ण होईपर्यंत थांबा.');
+      }
+      if (!rDeck.trim()) return L('Please upload the Solution Deck PDF.', 'कृपया सोल्यूशन डेक PDF अपलोड करा.');
+      if (rVideo.trim() && (!rVideoSec || rVideoSec <= 0 || rVideoSec > 300)) {
         return L('Demo Video duration must be between 1 and 300 seconds.', 'डेमो व्हिडिओ कालावधी १ ते ३०० सेकंदांच्या दरम्यान असावा.');
       }
       if (rProd !== 'No' && !rProdDet.trim()) {
@@ -376,8 +466,8 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
             prod: rProd,
             prodDet: rProdDet.trim(),
             members: rMembers,
-            deck: { name: rDeck, mb: 4.2 },
-            video: { name: rVideo, mb: 28, sec: rVideoSec },
+            deck: { name: rDeck, mb: rDeckMb || 0, ...(rDeckPath ? { storagePath: rDeckPath } : {}) },
+            video: { name: rVideo, mb: rVideoMb || 0, sec: rVideo ? rVideoSec : 0, ...(rVideoPath ? { storagePath: rVideoPath } : {}) },
             pw: [],
             pwFiles: [],
             answers: rAnswers,
@@ -414,8 +504,8 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
         sol: rSol.trim(),
         tech: rTech.trim(),
         members: rMembers,
-        deck: { name: rDeck, mb: 4.2 },
-        video: { name: rVideo, mb: 28, sec: rVideoSec },
+        deck: { name: rDeck, mb: rDeckMb || 0, ...(rDeckPath ? { storagePath: rDeckPath } : {}) },
+        video: { name: rVideo, mb: rVideoMb || 0, sec: rVideo ? rVideoSec : 0, ...(rVideoPath ? { storagePath: rVideoPath } : {}) },
         prod: rProd,
         prodDet: rProdDet.trim(),
         pw: [],
@@ -866,7 +956,21 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                                   {ID_TYPES.map(([k, en, mr]) => <option key={k} value={k}>{lang === 'mr' ? mr : en}</option>)}
                                 </select>
                               </div>
-                              <div className="fld"><label>ID File Ref <span className="req">*</span></label><input required value={m.idf} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], idf: e.target.value }; setRMembers(n); }} /></div>
+                              <div className="fld">
+                                <label>Gov ID PDF (≤ 10 MB) <span className="req">*</span></label>
+                                <input
+                                  type="file"
+                                  accept=".pdf,application/pdf"
+                                  onChange={(e) => {
+                                    void handleMemberIdUpload(idx, e.target.files?.[0]);
+                                  }}
+                                />
+                                {uploadingField === `id-${idx}` ? (
+                                  <small className="muted">Uploading PDF...</small>
+                                ) : m.idf ? (
+                                  <small className="muted">Saved: {m.idf.split('/').pop()}</small>
+                                ) : null}
+                              </div>
                             </div>
                           </div>
                         ))}
@@ -876,9 +980,43 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                     {rStep === 4 && (
                       <div>
                         <div className="fgrid">
-                          <div className="fld"><label>Solution Deck (PDF ≤ 15 MB) <span className="req">*</span></label><input required value={rDeck} onChange={(e) => setRDeck(e.target.value)} /></div>
-                          <div className="fld"><label>Demo Video (MP4 ≤ 5 min) <span className="req">*</span></label><input required value={rVideo} onChange={(e) => setRVideo(e.target.value)} /></div>
-                          <div className="fld"><label>Video Duration (sec) <span className="req">*</span></label><input type="number" min={1} max={300} required value={rVideoSec} onChange={(e) => setRVideoSec(Number(e.target.value) || 0)} /></div>
+                          <div className="fld">
+                            <label>Solution Deck (PDF ≤ 15 MB) <span className="req">*</span></label>
+                            <input
+                              type="file"
+                              accept=".pdf,application/pdf"
+                              onChange={(e) => {
+                                void handleDeckUpload(e.target.files?.[0]);
+                              }}
+                            />
+                            {uploadingField === 'deck' ? (
+                              <small className="muted">Uploading PDF...</small>
+                            ) : rDeck ? (
+                              <small className="muted">
+                                Uploaded: {rDeck}
+                                {rDeckMb ? ` (${rDeckMb} MB)` : ''}
+                              </small>
+                            ) : null}
+                          </div>
+                          <div className="fld">
+                            <label>Demo Video (MP4 ≤ 5 min, max 50 MB)</label>
+                            <input
+                              type="file"
+                              accept="video/mp4,video/*"
+                              onChange={(e) => {
+                                void handleVideoUpload(e.target.files?.[0]);
+                              }}
+                            />
+                            {uploadingField === 'video' ? (
+                              <small className="muted">Uploading video...</small>
+                            ) : rVideo ? (
+                              <small className="muted">
+                                Uploaded: {rVideo}
+                                {rVideoMb ? ` (${rVideoMb} MB)` : ''}
+                              </small>
+                            ) : null}
+                          </div>
+                          <div className="fld"><label>Video Duration (sec)</label><input type="number" min={1} max={300} value={rVideoSec} onChange={(e) => setRVideoSec(Number(e.target.value) || 0)} /></div>
                           <div className="fld">
                             <label>Existing IP / Commercial Product? <span className="req">*</span></label>
                             <select value={rProd} onChange={(e) => setRProd(e.target.value)}>

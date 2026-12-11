@@ -52,6 +52,20 @@ export function ApplicationDetailPage() {
   const [sNotes, setSNotes] = useState('');
   const [sNext, setSNext] = useState('');
   const [assignMid, setAssignMid] = useState('');
+  const [fileErr, setFileErr] = useState('');
+
+  const openStoredFile = async (storagePath: string) => {
+    setFileErr('');
+    if (!hasApiBackend()) return;
+    const res = await apiFetch<{ signedUrl: string }>(
+      `/admin/files/signed-url?path=${encodeURIComponent(storagePath)}`
+    );
+    if (!res.ok || !res.data.signedUrl) {
+      setFileErr(res.ok ? 'File URL unavailable' : res.error);
+      return;
+    }
+    window.open(res.data.signedUrl, '_blank', 'noopener,noreferrer');
+  };
 
   if (!user || !app) {
     return (
@@ -277,6 +291,7 @@ export function ApplicationDetailPage() {
             <h3>
               Team Members {!canSeePii && <span className="pill mute">Personal contact masked for {user.role}</span>}
             </h3>
+            {fileErr && <div className="adm-banner err" style={{ marginTop: 10 }}>{fileErr}</div>}
             <div className="adm-table-wrap" style={{ marginTop: 12 }}>
               <table className="adm-table">
                 <thead>
@@ -291,7 +306,21 @@ export function ApplicationDetailPage() {
                       <td>
                         {canSeePii ? `${m.email} · ${m.mobile}` : '•••@••• (Masked)'}
                       </td>
-                      <td>{m.idt.toUpperCase()} · {m.idf ? 'Uploaded' : 'Missing'}</td>
+                      <td>
+                        {m.idt.toUpperCase()} · {m.idf ? 'Uploaded' : 'Missing'}
+                        {canSeePii && m.idf && m.idf.includes('/') && (
+                          <>
+                            {' '}
+                            <button
+                              type="button"
+                              className="btn btn-s btn-sm"
+                              onClick={() => void openStoredFile(m.idf)}
+                            >
+                              View ID PDF
+                            </button>
+                          </>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -303,8 +332,39 @@ export function ApplicationDetailPage() {
         {tab === 'media' && (
           <div className="adm-panel">
             <h3>Uploads, IP & Qualitative Answers</h3>
-            <p className="muted">
-              Deck: <code>{app.deck.name || 'None'}</code> · Video: <code>{app.video.name || 'None'}</code> · Existing IP/Product: <strong>{app.prod}</strong> {app.prodDet}
+            {fileErr && <div className="adm-banner err" style={{ marginTop: 10 }}>{fileErr}</div>}
+            <p className="muted" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+              <span>
+                Deck: <code>{app.deck.name || 'None'}</code>
+                {app.deck.storagePath && (
+                  <>
+                    {' '}
+                    <button
+                      type="button"
+                      className="btn btn-s btn-sm"
+                      onClick={() => void openStoredFile(app.deck.storagePath!)}
+                    >
+                      View Deck PDF
+                    </button>
+                  </>
+                )}
+              </span>
+              <span>
+                · Video: <code>{app.video.name || 'None'}</code>
+                {app.video.storagePath && (
+                  <>
+                    {' '}
+                    <button
+                      type="button"
+                      className="btn btn-s btn-sm"
+                      onClick={() => void openStoredFile(app.video.storagePath!)}
+                    >
+                      View Video
+                    </button>
+                  </>
+                )}
+              </span>
+              <span>· Existing IP/Product: <strong>{app.prod}</strong> {app.prodDet}</span>
             </p>
             <div className="guide-secs" style={{ marginTop: 14 }}>
               {app.answers.map((ans, idx) => (

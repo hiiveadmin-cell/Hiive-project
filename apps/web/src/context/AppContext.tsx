@@ -41,7 +41,7 @@ function loadAdm(): AdminState {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as AdminState;
-      if (parsed && parsed.v === 7) return parsed;
+      if (parsed && parsed.v === 8) return parsed;
     }
   } catch {
     // ignore storage errors
@@ -139,7 +139,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const merged: AdminState = {
         ...prev,
         ...nextState,
-        v: nextState.v ?? prev.v ?? 7,
+        v: nextState.v ?? prev.v ?? 8,
       };
       try {
         localStorage.setItem(STORE_KEY, JSON.stringify(merged));

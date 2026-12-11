@@ -192,8 +192,12 @@ publicRouter.get('/grievances/track', publicReadLimiter, (req, res) => {
 // Direct browser-to-Supabase Storage signed upload URL (never proxies large files through Express)
 publicRouter.post('/uploads/signed-url', publicWriteLimiter, async (req, res) => {
   const { bucket = 'submissions', path } = req.body || {};
-  if (!path || typeof path !== 'string') {
-    res.status(400).json({ error: 'Storage path is required' });
+  if (bucket !== 'submissions') {
+    res.status(400).json({ error: 'Invalid storage bucket' });
+    return;
+  }
+  if (!path || typeof path !== 'string' || path.length > 300 || path.includes('..') || path.startsWith('/')) {
+    res.status(400).json({ error: 'Valid storage path is required' });
     return;
   }
   const sb = getSupabaseAdmin();

@@ -87,8 +87,8 @@ export interface ApplicationRecord {
   sol: string;
   tech: string;
   members: TeamMember[];
-  deck: { name?: string; mb?: number };
-  video: { name?: string; mb?: number; sec?: number };
+  deck: { name?: string; mb?: number; storagePath?: string };
+  video: { name?: string; mb?: number; sec?: number; storagePath?: string };
   prod: string;
   prodDet: string;
   pw: PreviousWorkItem[];
