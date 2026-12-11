@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { apiFetch, hasApiBackend } from '../../lib/api';
 import {
@@ -20,7 +20,10 @@ import { AnimatedBar, PageTransition } from '../../components/MotionPrimitives';
 
 export function ApplicationDetailPage() {
   const { ref = '' } = useParams();
-  const { user, adm, updateAdm, logAudit } = useApp();
+  const { user, adm, updateAdm, logAudit, refreshAdminState } = useApp();
+  useEffect(() => {
+    void refreshAdminState();
+  }, [refreshAdminState]);
   const [tab, setTab] = useState<'idea' | 'team' | 'media' | 'mentors' | 'score'>('idea');
   const [ineligReason, setIneligReason] = useState<string>(INELIG_REASONS[0]);
   const [ineligNote, setIneligNote] = useState('');

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ADM_REQ_EVAL,
@@ -16,7 +17,10 @@ import { AnimatedBar, AnimatedCounter, PageTransition, StaggerCard, StaggerGrid 
 const LEGRAND_ID = 'biodegradable-packaging';
 
 export function AdminDashboardPage() {
-  const { user, adm } = useApp();
+  const { user, adm, refreshAdminState } = useApp();
+  useEffect(() => {
+    void refreshAdminState();
+  }, [refreshAdminState]);
   if (!user) return null;
 
   const scopedApps = adm.apps.filter((a) => a.hack === LEGRAND_ID && inScope(a, user));

@@ -86,9 +86,9 @@ export function AdminShell({
     <div className="adm-shell">
       <aside className={`adm-sb${sbOpen ? ' open' : ''}`}>
         <div className="adm-sb-top">
-          <div className="adm-brand-pill">
+          <Link to="/" className="adm-brand-pill" aria-label="HiiVE — Home" style={{ textDecoration: 'none' }}>
             <HiiveMark compact />
-          </div>
+          </Link>
           <div className="adm-console-lbl">Admin console</div>
         </div>
 

@@ -22,7 +22,8 @@ adminRouter.use(requireAuth);
 const param = (v: string | string[] | undefined): string => (Array.isArray(v) ? v[0] || '' : v || '');
 
 // Full hydrated state for the current role (filtered by scope & PII permissions)
-adminRouter.get('/state', (req, res) => {
+adminRouter.get('/state', async (req, res) => {
+  await dataStore.syncApplicationsFromSupabase();
   const u = req.user!;
   const state = dataStore.getState();
   const showPii = can('pii', u);
@@ -55,6 +56,7 @@ adminRouter.get('/state', (req, res) => {
   }
 
   res.json({
+    v: state.v,
     apps: scopedApps,
     scores: scopedScores,
     mentors: can('mentors', u) || u.role === 'mentor' ? state.mentors : [],
@@ -78,7 +80,11 @@ adminRouter.get('/state', (req, res) => {
 // Eligibility screening
 adminRouter.post('/apps/:ref/screen', requirePermission('screen'), async (req, res) => {
   const state = dataStore.getState();
-  const app = state.apps.find((a) => a.ref === req.params.ref);
+  let app = state.apps.find((a) => a.ref === req.params.ref);
+  if (!app) {
+    await dataStore.syncApplicationsFromSupabase();
+    app = state.apps.find((a) => a.ref === req.params.ref);
+  }
   if (!app) {
     res.status(404).json({ error: 'Application not found' });
     return;

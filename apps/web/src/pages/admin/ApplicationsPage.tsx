@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   APP_ST,
@@ -14,9 +14,38 @@ import { apiFetch, hasApiBackend } from '../../lib/api';
 import { Ic } from '../../components/Icons';
 import { PageTransition } from '../../components/MotionPrimitives';
 
+function formatRegistrationDateTime(raw: string): { date: string; time: string } {
+  if (!raw) return { date: '—', time: '' };
+  const hasTime = raw.includes('T') || /\d{1,2}:\d{2}/.test(raw);
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) {
+    return { date: raw, time: '' };
+  }
+  return {
+    date: parsed.toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'Asia/Kolkata',
+    }),
+    time: hasTime
+      ? `${parsed.toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+          timeZone: 'Asia/Kolkata',
+        })} IST`
+      : '',
+  };
+}
+
 export function ApplicationsPage() {
-  const { user, adm, updateAdm, logAudit } = useApp();
+  const { user, adm, updateAdm, logAudit, refreshAdminState } = useApp();
   const [sp] = useSearchParams();
+
+  useEffect(() => {
+    void refreshAdminState();
+  }, [refreshAdminState]);
 
   const [hackF, setHackF] = useState(sp.get('hack') || 'all');
   const [stF, setStF] = useState('all');
@@ -48,11 +77,14 @@ export function ApplicationsPage() {
   const isJuryHiddenAvg = user.role === 'jury';
 
   const exportCsv = () => {
-    const hdr = ['Ref', 'Hackathon', 'Team', 'Title', 'Category', 'District', 'Status', 'JuryScores', 'AvgScore'];
+    const hdr = ['Ref', 'Registered At', 'Hackathon', 'Team', 'Title', 'Category', 'District', 'Status', 'JuryScores', 'AvgScore'];
     const rows = scoped.map((a) => {
       const sc = computeAppScore(a.hack, adm.scores[a.ref]);
+      const dt = formatRegistrationDateTime(a.submitted);
+      const regAt = dt.time ? `${dt.date} ${dt.time}` : dt.date;
       return [
         a.ref,
+        regAt,
         hackShort(a.hack),
         a.team,
         a.title,
@@ -150,6 +182,7 @@ export function ApplicationsPage() {
               <thead>
                 <tr>
                   <th>Ref</th>
+                  <th>Registered</th>
                   <th>Team & Idea</th>
                   <th>Hackathon</th>
                   <th>Category</th>
@@ -165,10 +198,15 @@ export function ApplicationsPage() {
                   const sc = computeAppScore(a.hack, adm.scores[a.ref]);
                   const myScore = adm.scores[a.ref]?.[user.id];
                   const showAvg = !isJuryHiddenAvg || myScore?.state === 'submitted';
+                  const regAt = formatRegistrationDateTime(a.submitted);
 
                   return (
                     <tr key={a.ref}>
                       <td><code>{a.ref}</code></td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <div>{regAt.date}</div>
+                        {regAt.time && <div className="muted" style={{ fontSize: 12 }}>{regAt.time}</div>}
+                      </td>
                       <td>
                         <strong>{a.team}</strong>
                         <div className="muted" style={{ fontSize: 12.5 }}>{a.title}</div>
@@ -191,7 +229,7 @@ export function ApplicationsPage() {
                 })}
                 {scoped.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="muted" style={{ textAlign: 'center', padding: 24 }}>
+                    <td colSpan={9} className="muted" style={{ textAlign: 'center', padding: 24 }}>
                       No applications match the selected filters.
                     </td>
                   </tr>

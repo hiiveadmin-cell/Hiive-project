@@ -5,7 +5,7 @@ import { useApp } from '../context/AppContext';
 import { HiiveMark, Ic } from './Icons';
 
 export function PublicLayout({ children }: { children: React.ReactNode }) {
-  const { lang, setLang, fs, setFs, hc, setHc, L } = useApp();
+  const { lang, setLang, fs, setFs, hc, setHc, L, user } = useApp();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [openDrop, setOpenDrop] = useState<string | null>(null);
   const loc = useLocation();
@@ -25,6 +25,11 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
     return '';
   };
 
+  const loginTarget = user
+    ? user.role === 'participant'
+      ? '/hackathons/biodegradable-packaging/register'
+      : '/admin/dashboard'
+    : '/admin/login';
   const visibleHacks = HACKS.filter((h) => h.id === 'biodegradable-packaging');
 
   const tickerItems: Array<[string, string]> = [
@@ -186,7 +191,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
               </li>
 
               <li className="nav-team">
-                <Link to="/admin/login">
+                <Link to={loginTarget}>
                   <Ic name="shield" size={15} /> {L('Login', 'लॉगिन')}
                 </Link>
               </li>
@@ -248,7 +253,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
               ))}
             </div>
             <Link to="/events"><Ic name="calendar" size={18} />{L('Events', 'कार्यक्रम')}</Link>
-            <Link to="/admin/login"><Ic name="shield" size={18} />{L('Login', 'लॉगिन')}</Link>
+            <Link to={loginTarget}><Ic name="shield" size={18} />{L('Login', 'लॉगिन')}</Link>
             <div className="grp">{L('More', 'अधिक')}</div>
             <Link to="/partners"><Ic name="users" size={18} />{L('Our Partners', 'आमचे भागीदार')}</Link>
             <Link to="/about"><Ic name="info" size={18} />{L('About', 'आमच्याविषयी')}</Link>
@@ -341,7 +346,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
           </div>
           <div className="fbot">
             <span>© 2026 HiiVE. {L('All rights reserved.', 'सर्व हक्क राखीव.')}</span>
-            <Link className="ftr-staff" to="/admin/login">
+            <Link className="ftr-staff" to={loginTarget}>
               <Ic name="shield" size={14} /> {L('HiiVE team login', 'HiiVE टीम लॉगिन')}
             </Link>
             <span>{L('Last updated: 12 October 2026', 'शेवटचे अद्यतन: १२ ऑक्टोबर २०२६')}</span>

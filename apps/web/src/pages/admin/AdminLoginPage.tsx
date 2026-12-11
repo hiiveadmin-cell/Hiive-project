@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { HiiveMark, Ic } from '../../components/Icons';
 import { PageTransition } from '../../components/MotionPrimitives';
@@ -8,8 +8,13 @@ import { supabase } from '../../lib/supabase';
 import type { AdminUser } from '@hiive/shared';
 
 export function AdminLoginPage() {
-  const { signInDemo, verifyCredentials, expired, L } = useApp();
+  const { user, signInDemo, verifyCredentials, expired, L } = useApp();
   const nav = useNavigate();
+  const [sp] = useSearchParams();
+  const rawNext = sp.get('next');
+  const safeNext = rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : null;
+  const postLoginPath = (role?: AdminUser['role']) =>
+    safeNext || (role === 'participant' ? '/hackathons/biodegradable-packaging/register' : '/admin/dashboard');
 
   const [step, setStep] = useState<'creds' | 'otp'>('creds');
   const [identifier, setIdentifier] = useState('');
@@ -28,6 +33,10 @@ export function AdminLoginPage() {
   const [lockUntil, setLockUntil] = useState(0);
 
   const isLocked = Date.now() < lockUntil;
+
+  if (user) {
+    return <Navigate to={postLoginPath(user.role)} replace />;
+  }
 
   const submitCreds = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,7 +66,7 @@ export function AdminLoginPage() {
         if ('token' in res.data) {
           setApiToken(res.data.token);
           signInDemo(res.data.user.id, res.data.user);
-          nav('/admin/dashboard');
+          nav(postLoginPath(res.data.user.role));
           return;
         }
         setChallengeId(res.data.challengeId);
@@ -96,7 +105,7 @@ export function AdminLoginPage() {
             last: new Date().toISOString(),
           };
           signInDemo(sbUser.id, sbUser);
-          nav('/admin/dashboard');
+          nav(postLoginPath(sbUser.role));
           return;
         }
         const { error: otpErr } = await supabase.auth.signInWithOtp({
@@ -128,7 +137,7 @@ export function AdminLoginPage() {
       setFailCount(0);
       if (res.user.role === 'admin' || res.user.role === 'superadmin') {
         signInDemo(res.user.id, res.user);
-        nav('/admin/dashboard');
+        nav(postLoginPath(res.user.role));
         return;
       }
       setLocalOtp(res.otp);
@@ -158,7 +167,7 @@ export function AdminLoginPage() {
         }
         setApiToken(res.data.token);
         signInDemo(res.data.user.id, res.data.user);
-        nav('/admin/dashboard');
+        nav(postLoginPath(res.data.user.role));
         return;
       }
 
@@ -191,7 +200,7 @@ export function AdminLoginPage() {
           last: new Date().toISOString(),
         };
         signInDemo(sbUser.id, sbUser);
-        nav('/admin/dashboard');
+        nav(postLoginPath(sbUser.role));
         return;
       }
 
@@ -208,7 +217,7 @@ export function AdminLoginPage() {
         return;
       }
       signInDemo(pendingUserId);
-      nav('/admin/dashboard');
+      nav(postLoginPath());
     } finally {
       setLoading(false);
     }
@@ -236,7 +245,7 @@ export function AdminLoginPage() {
             <form onSubmit={submitCreds}>
               <h1>{L('Sign in to HiiVE Console', 'HiiVE कन्सोलमध्ये साइन इन करा')}</h1>
               <p className="muted">
-                Enter your registered email or User ID and password to receive a 6-digit one-time code.
+                Enter your registered email or User ID and password to sign in.
               </p>
 
               <div className="f-fld">
@@ -272,7 +281,7 @@ export function AdminLoginPage() {
                 </div>
               </div>
               <button type="submit" className="btn btn-p" style={{ width: '100%' }} disabled={loading || isLocked}>
-                {loading ? 'Sending OTP...' : 'Continue to OTP Verification'} <Ic name="arrow" size={15} />
+                {loading ? 'Signing in...' : 'Continue to Login'} <Ic name="arrow" size={15} />
               </button>
             </form>
           ) : (
@@ -316,7 +325,10 @@ export function AdminLoginPage() {
           <div className="demo-drawer" style={{ marginTop: 18 }}>
             <div className="demo-hd">
               <span>
-                New team member? <Link to="/admin/signup"><strong>Sign up with Email OTP</strong></Link>
+                New team member?{' '}
+                <Link to={safeNext ? `/admin/signup?next=${encodeURIComponent(safeNext)}` : '/admin/signup'}>
+                  <strong>Sign up with Email OTP</strong>
+                </Link>
               </span>
               <Link to="/" className="muted">← View public site</Link>
             </div>

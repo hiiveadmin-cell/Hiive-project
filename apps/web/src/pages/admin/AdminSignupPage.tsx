@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { AdminUser, UserRole } from '@hiive/shared';
 import { useApp } from '../../context/AppContext';
 import { HiiveMark, Ic } from '../../components/Icons';
@@ -19,9 +19,17 @@ const SIGNUP_ROLES: Array<{ value: UserRole; label: string }> = [
 export function AdminSignupPage() {
   const { adm, signInDemo, updateAdm } = useApp();
   const nav = useNavigate();
+  const [sp] = useSearchParams();
+  const rawRole = sp.get('role') as UserRole | null;
+  const initialRole: UserRole =
+    rawRole && SIGNUP_ROLES.some((r) => r.value === rawRole) ? rawRole : 'participant';
+  const rawNext = sp.get('next');
+  const safeNext = rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : null;
+  const postSignupPath = (r: UserRole) =>
+    safeNext || (r === 'participant' ? '/hackathons/biodegradable-packaging/register' : '/admin/dashboard');
 
   const [step, setStep] = useState<'form' | 'otp'>('form');
-  const [role, setRole] = useState<UserRole>('participant');
+  const [role, setRole] = useState<UserRole>(initialRole);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -116,7 +124,7 @@ export function AdminSignupPage() {
         }
         setApiToken(res.data.token);
         signInDemo(res.data.user.id, res.data.user);
-        nav(res.data.user.role === 'participant' ? '/hackathons/biodegradable-packaging/register' : '/admin/dashboard');
+        nav(postSignupPath(res.data.user.role));
         return;
       }
 
@@ -140,7 +148,7 @@ export function AdminSignupPage() {
           last: new Date().toISOString(),
         };
         signInDemo(newUser.id, newUser);
-        nav(role === 'participant' ? '/hackathons/biodegradable-packaging/register' : '/admin/dashboard');
+        nav(postSignupPath(role));
         return;
       }
 
@@ -164,7 +172,7 @@ export function AdminSignupPage() {
         return d;
       });
       signInDemo(newUser.id, newUser);
-      nav(role === 'participant' ? '/hackathons/biodegradable-packaging/register' : '/admin/dashboard');
+      nav(postSignupPath(role));
     } finally {
       setLoading(false);
     }
@@ -313,7 +321,10 @@ export function AdminSignupPage() {
           <div className="demo-drawer" style={{ marginTop: 18 }}>
             <div className="demo-hd">
               <span>
-                Already have an account? <Link to="/admin/login"><strong>Sign in</strong></Link>
+                Already have an account?{' '}
+                <Link to={safeNext ? `/admin/login?next=${encodeURIComponent(safeNext)}` : '/admin/login'}>
+                  <strong>Sign in</strong>
+                </Link>
               </span>
               <Link to="/" className="muted">← View public site</Link>
             </div>

@@ -131,15 +131,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const refreshAdminState = useCallback(async () => {
     if (!hasApiBackend() || !getApiToken()) return;
-    const res = await apiFetch<{ state: AdminState }>('/admin/state');
-    if (res.ok && res.data.state) {
-      setAdm(res.data.state);
+    const res = await apiFetch<Partial<AdminState> & { state?: AdminState }>('/admin/state');
+    if (!res.ok) return;
+    const nextState = res.data.state ?? res.data;
+    if (!Array.isArray(nextState.apps)) return;
+    setAdm((prev) => {
+      const merged: AdminState = {
+        ...prev,
+        ...nextState,
+        v: nextState.v ?? prev.v ?? 7,
+      };
       try {
-        localStorage.setItem(STORE_KEY, JSON.stringify(res.data.state));
+        localStorage.setItem(STORE_KEY, JSON.stringify(merged));
       } catch {
         // ignore
       }
-    }
+      return merged;
+    });
   }, []);
 
   useEffect(() => {

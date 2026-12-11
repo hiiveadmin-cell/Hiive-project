@@ -4,6 +4,7 @@ import {
   type AdminState,
   type AdminUser,
   type ApplicationRecord,
+  type AppStatus,
 } from '@hiive/shared';
 import { getSupabaseAdmin } from '../config/supabase.js';
 
@@ -154,6 +155,99 @@ class DataStore {
         console.error('[dataStore] Failed to persist team_members to Supabase:', memberError);
         throw new Error(`Failed to save team members: ${memberError.message}`);
       }
+    }
+  }
+
+  async syncApplicationsFromSupabase(): Promise<void> {
+    const sb = getSupabaseAdmin();
+    if (!sb) return;
+    try {
+      const { data: rows, error } = await sb
+        .from('applications')
+        .select('*, team_members(*)')
+        .order('submitted_at', { ascending: false });
+
+      if (error || !rows) {
+        if (error) console.error('[dataStore] Failed to load applications from Supabase:', error);
+        return;
+      }
+
+      const existingByRef = new Map(this.state.apps.map((a) => [a.ref, a]));
+      const seenRefs = new Set<string>();
+      const hydrated: ApplicationRecord[] = [];
+
+      for (const row of rows as Array<Record<string, unknown>>) {
+        const ref = String(row.ref_code || '');
+        if (!ref) continue;
+        seenRefs.add(ref);
+        const existing = existingByRef.get(ref);
+        const rawMembers = Array.isArray(row.team_members)
+          ? (row.team_members as Array<Record<string, unknown>>)
+          : [];
+        const members = rawMembers
+          .slice()
+          .sort((a, b) => Number(a.member_order ?? 1) - Number(b.member_order ?? 1))
+          .map((m) => ({
+            name: String(m.full_name || ''),
+            email: String(m.email || ''),
+            mobile: String(m.mobile || ''),
+            org: String(m.organisation || ''),
+            role: String(m.role_or_course || ''),
+            lead: Boolean(m.is_lead),
+            cv: String(m.prev_doc_path || ''),
+            cvt: String(m.prev_doc_type || 'resume'),
+            li: String(m.linkedin_url || ''),
+            idt: String(m.id_type || 'aadhaar'),
+            idf: String(m.id_file_path || ''),
+            addr: String(m.address_proof_path || ''),
+          }));
+
+        hydrated.push({
+          ref,
+          hack: String(row.hackathon_id || ''),
+          team: String(row.team_name || ''),
+          title: String(row.idea_title || ''),
+          cat: String(row.category || ''),
+          city: String(row.city || ''),
+          dist: String(row.district || ''),
+          state: String(row.state || 'Maharashtra'),
+          pin: String(row.pincode || ''),
+          submitted: row.submitted_at ? String(row.submitted_at) : existing?.submitted || '',
+          sample: Boolean(row.is_sample),
+          stage: String(row.stage || ''),
+          dom: String(row.domain_label || ''),
+          prob: String(row.problem_statement || ''),
+          sol: String(row.proposed_solution || ''),
+          tech: String(row.technology_approach || ''),
+          members: members.length ? members : existing?.members || [],
+          deck: (row.deck_meta as ApplicationRecord['deck']) || {},
+          video: (row.video_meta as ApplicationRecord['video']) || {},
+          prod: String(row.production_support || ''),
+          prodDet: String(row.production_details || ''),
+          pw: Array.isArray(row.previous_work) ? (row.previous_work as ApplicationRecord['pw']) : [],
+          pwFiles: Array.isArray(row.previous_work_files)
+            ? (row.previous_work_files as string[])
+            : [],
+          answers: Array.isArray(row.answers) ? (row.answers as string[]) : [],
+          citizen: Boolean(row.citizenship_declared),
+          mentorMode: row.mentor_mode === 'choose' ? 'choose' : 'assign',
+          mentors: existing?.mentors || [],
+          status: String(row.status || 'submitted') as AppStatus,
+          screen: row.screened_at
+            ? {
+                by: existing?.screen?.by || String(row.screened_by || 'Admin'),
+                at: new Date(String(row.screened_at)).toLocaleDateString('en-GB'),
+                ...(row.ineligible_reason ? { reason: String(row.ineligible_reason) } : {}),
+                ...(row.ineligible_note ? { note: String(row.ineligible_note) } : {}),
+              }
+            : existing?.screen || null,
+        });
+      }
+
+      const remaining = this.state.apps.filter((a) => !seenRefs.has(a.ref));
+      this.state.apps = [...hydrated, ...remaining];
+    } catch (err) {
+      console.error('[dataStore] Failed to hydrate applications from Supabase:', err);
     }
   }
 
