@@ -21,6 +21,7 @@ import {
 } from '@hiive/shared';
 import { useApp } from '../../context/AppContext';
 import { Ic } from '../../components/Icons';
+import { InlineAuthCard } from '../../components/InlineAuthCard';
 import { PageTransition } from '../../components/MotionPrimitives';
 import { apiFetch, hasApiBackend } from '../../lib/api';
 import { uploadSubmissionFile } from '../../lib/upload';
@@ -701,55 +702,25 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
             <div className="form-wrap">
               {/* Left 5-step wizard card */}
               <div className="form-card">
-                <div className="fc-head">
-                  <h2>{L('Hackathon registration', 'हॅकेथॉन नोंदणी')}</h2>
-                  {user && (
-                    <button
-                      type="button"
-                      className={`demo-toggle${demoOn ? ' on' : ''}`}
-                      onClick={toggleDemo}
-                    >
-                      <span className="dt-track"><span className="dt-knob" /></span>
-                      <span className="dt-txt">
-                        <b>{L('Example data', 'उदाहरण माहिती')}</b>
-                        <small>{demoOn ? L('On · example filled', 'सुरू · माहिती भरली') : L('Off · turn on to see what to fill', 'बंद · पाहण्यासाठी सुरू करा')}</small>
-                      </span>
-                    </button>
-                  )}
-                </div>
-
                 {!user ? (
-                  <div className="demo-lock">
-                    <Ic name="shield" size={20} />
-                    <div style={{ flex: 1, minWidth: 220 }}>
-                      <strong>
-                        {L(
-                          'Sign up or log in to register for this hackathon',
-                          'या हॅकेथॉनसाठी नोंदणी करण्यासाठी साइन अप किंवा लॉगिन करा'
-                        )}
-                      </strong>
-                      <div style={{ fontSize: '.86rem' }}>
-                        {L(
-                          'You must sign in to your HiiVE account first before submitting a team registration.',
-                          'संघाची नोंदणी करण्यापूर्वी तुमच्या HiiVE खात्यात लॉगिन करणे आवश्यक आहे.'
-                        )}
-                      </div>
-                    </div>
-                    <Link
-                      className="btn btn-navy btn-sm"
-                      to={`/admin/login?next=${encodeURIComponent(`/hackathons/${hackId}/register`)}`}
-                    >
-                      {L('Login', 'लॉगिन')}
-                    </Link>
-                    <Link
-                      className="btn btn-honey btn-sm"
-                      to={`/admin/signup?role=participant&next=${encodeURIComponent(`/hackathons/${hackId}/register`)}`}
-                    >
-                      {L('Sign up to Register', 'नोंदणीसाठी साइन अप')}
-                    </Link>
-                  </div>
+                  <InlineAuthCard roleHint="participant" nextPath={`/hackathons/${hackId}/register`} />
                 ) : (
                   <>
+                    <div className="fc-head">
+                      <h2>{L('Hackathon registration', 'हॅकेथॉन नोंदणी')}</h2>
+                      <button
+                        type="button"
+                        className={`demo-toggle${demoOn ? ' on' : ''}`}
+                        onClick={toggleDemo}
+                      >
+                        <span className="dt-track"><span className="dt-knob" /></span>
+                        <span className="dt-txt">
+                          <b>{L('Example data', 'उदाहरण माहिती')}</b>
+                          <small>{demoOn ? L('On · example filled', 'सुरू · माहिती भरली') : L('Off · turn on to see what to fill', 'बंद · पाहण्यासाठी सुरू करा')}</small>
+                        </span>
+                      </button>
+                    </div>
+
                     {/* Hexagon Stepper matching screenshot */}
                     <ol className="stepper">
                       {['Hackathon & team', 'Your idea', 'Team members', 'Questions & IP', 'Review & submit'].map((lbl, idx) => (
@@ -1144,40 +1115,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
           {activeTab === 'mentor' && (
             <div className="form-card">
               {!user ? (
-                <>
-                  <div className="fc-head">
-                    <h2>{L('Apply as a HiiVE Mentor', 'HiiVE मार्गदर्शक म्हणून अर्ज')}</h2>
-                  </div>
-                  <div className="demo-lock">
-                    <Ic name="shield" size={20} />
-                    <div style={{ flex: 1, minWidth: 220 }}>
-                      <strong>
-                        {L(
-                          'Sign up or log in to register as a mentor',
-                          'मार्गदर्शक म्हणून नोंदणी करण्यासाठी साइन अप किंवा लॉगिन करा'
-                        )}
-                      </strong>
-                      <div style={{ fontSize: '.86rem' }}>
-                        {L(
-                          'You must sign in to your HiiVE account first before applying as a mentor.',
-                          'मार्गदर्शक म्हणून अर्ज करण्यापूर्वी तुमच्या HiiVE खात्यात लॉगिन करणे आवश्यक आहे.'
-                        )}
-                      </div>
-                    </div>
-                    <Link
-                      className="btn btn-navy btn-sm"
-                      to={`/admin/login?next=${encodeURIComponent(`/hackathons/${hackId}/mentor`)}`}
-                    >
-                      {L('Login', 'लॉगिन')}
-                    </Link>
-                    <Link
-                      className="btn btn-honey btn-sm"
-                      to={`/admin/signup?role=mentor&next=${encodeURIComponent(`/hackathons/${hackId}/mentor`)}`}
-                    >
-                      {L('Sign up as Mentor', 'मार्गदर्शक साइन अप')}
-                    </Link>
-                  </div>
-                </>
+                <InlineAuthCard roleHint="mentor" nextPath={`/hackathons/${hackId}/mentor`} />
               ) : mDoneRef ? (
                 <div className="success">
                   <div className="tick"><Ic name="check" size={32} /></div>
