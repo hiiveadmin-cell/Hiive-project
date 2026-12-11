@@ -52,7 +52,7 @@ const regSchema = z.object({
   tech: z.string().optional().default(''),
   prod: z.string().max(100).optional().default(''),
   prodDet: z.string().optional().default(''),
-  members: z.array(z.any()).min(1).max(6),
+  members: z.array(z.any()).min(1).max(4),
   deck: z.any().optional(),
   video: z.any().optional(),
   pw: z.array(z.any()).optional().default([]),

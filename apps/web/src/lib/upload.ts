@@ -12,7 +12,7 @@ export interface UploadedFileMeta {
  */
 export async function uploadSubmissionFile(
   file: File,
-  folder: 'ids' | 'deck' | 'video'
+  folder: 'ids' | 'deck' | 'video' | 'prev'
 ): Promise<UploadedFileMeta> {
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_') || 'upload.bin';
   const path = `applications/${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeName}`;

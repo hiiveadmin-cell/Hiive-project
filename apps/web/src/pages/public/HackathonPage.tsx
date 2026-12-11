@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ApplicationRecord,
@@ -13,11 +13,15 @@ import {
   MN_ORGT,
   MN_QUAL,
   MentorRecord,
+  PREV_TYPES,
   PROVIDES,
+  PW_TYPES,
+  PreviousWorkItem,
   QUESTIONS,
   STATES,
   TEAM_SIZE,
   TeamMember,
+  fmtDur,
 } from '@hiive/shared';
 import { useApp } from '../../context/AppContext';
 import { Ic } from '../../components/Icons';
@@ -53,37 +57,57 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
   const [rDist, setRDist] = useState('');
   const [rCity, setRCity] = useState('');
   const [rPin, setRPin] = useState('');
-  const [rStage, setRStage] = useState('Lab prototype');
+  const [rDom, setRDom] = useState(D.en.n);
+  const [rStage, setRStage] = useState('Proof of concept');
   const [rProb, setRProb] = useState('');
   const [rSol, setRSol] = useState('');
   const [rTech, setRTech] = useState('');
   const [rAnswers, setRAnswers] = useState<string[]>(['', '', '', '', '', '']);
   const [rMembers, setRMembers] = useState<TeamMember[]>([
     {
-      name: '', email: '', mobile: '', org: '', role: 'Team Lead', lead: true,
-      cv: 'lead_cv.pdf', cvt: 'resume', li: '', idt: 'aadhaar', idf: '', addr: '',
+      name: '', email: '', mobile: '', org: '', role: '', lead: true,
+      cv: '', cvt: '', li: '', idt: 'aadhaar', idf: '', addr: '',
     },
     {
-      name: '', email: '', mobile: '', org: '', role: 'Researcher', lead: false,
-      cv: '', cvt: 'resume', li: '', idt: 'aadhaar', idf: '', addr: '',
+      name: '', email: '', mobile: '', org: '', role: '', lead: false,
+      cv: '', cvt: '', li: '', idt: 'aadhaar', idf: '', addr: '',
     },
   ]);
+  const [rPw, setRPw] = useState<PreviousWorkItem[]>([]);
   const [rDeck, setRDeck] = useState('');
   const [rDeckMb, setRDeckMb] = useState(0);
   const [rDeckPath, setRDeckPath] = useState('');
   const [rVideo, setRVideo] = useState('');
   const [rVideoMb, setRVideoMb] = useState(0);
   const [rVideoPath, setRVideoPath] = useState('');
-  const [rVideoSec, setRVideoSec] = useState(210);
+  const [rVideoSec, setRVideoSec] = useState(0);
+  const [rDeckGuideOpen, setRDeckGuideOpen] = useState(false);
+  const [rVideoGuideOpen, setRVideoGuideOpen] = useState(false);
   const [uploadingField, setUploadingField] = useState('');
   const [rProd, setRProd] = useState('No');
   const [rProdDet, setRProdDet] = useState('');
-  const [rCitizen, setRCitizen] = useState(true);
-  const [rCoiDecl, setRCoiDecl] = useState(true);
-  const [rIpDecl, setRIpDecl] = useState(true);
+  const [rCitizen, setRCitizen] = useState(false);
+  const [rGuideChecked, setRGuideChecked] = useState(false);
+  const [rInfoChecked, setRInfoChecked] = useState(false);
   const [rSubmittedRef, setRSubmittedRef] = useState('');
   const [rError, setRError] = useState('');
   const [rSubmitting, setRSubmitting] = useState(false);
+
+  useEffect(() => {
+    setRDom(D.en.n);
+  }, [hackId, D.en.n]);
+
+  useEffect(() => {
+    const syncGuide = () => {
+      const ack =
+        hackId !== 'biodegradable-packaging' ||
+        localStorage.getItem('hiive-ack-biodegradable-packaging') === '1';
+      setGuideAck(ack);
+    };
+    syncGuide();
+    window.addEventListener('focus', syncGuide);
+    return () => window.removeEventListener('focus', syncGuide);
+  }, [hackId]);
 
   // Mentor Wizard state
   const [mStep, setMStep] = useState(1);
@@ -131,7 +155,8 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
       setRDist('Pune');
       setRCity('Pune');
       setRPin('411004');
-      setRStage('Validated lab prototype');
+      setRDom(D.en.n);
+      setRStage('Proof of concept');
       setRProb(
         hackId === 'biodegradable-packaging'
           ? 'Single-use LDPE & EPE protective pouches generate 400+ tonnes of non-recyclable waste across electrical switchgear packaging lines.'
@@ -186,7 +211,11 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
       setRDeckPath('');
       setRVideo('prototype_demo.mp4');
       setRVideoMb(28);
+      setRVideoSec(185);
       setRVideoPath('');
+      setRCitizen(true);
+      setRGuideChecked(true);
+      setRInfoChecked(true);
     } else {
       setRTeam('');
       setRTitle('');
@@ -197,7 +226,36 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
       setRDeckPath('');
       setRVideo('');
       setRVideoMb(0);
+      setRVideoSec(0);
       setRVideoPath('');
+      setRCitizen(false);
+      setRGuideChecked(false);
+      setRInfoChecked(false);
+    }
+  };
+
+  const displayFileName = (raw: string): string => {
+    if (!raw) return '';
+    const base = raw.split('/').pop() || raw;
+    return base.replace(/^\d+-[a-z0-9]+-/, '').replace(/_/g, ' ');
+  };
+
+  const handleMemberPrevDocUpload = async (idx: number, file: File | undefined) => {
+    if (!file) return;
+    setRError('');
+    if (file.size > 20 * 1024 * 1024) {
+      setRError(L(`Member #${idx + 1} previous work document must be 20 MB or less.`, `सदस्य #${idx + 1} चे कागदपत्र २० MB पेक्षा कमी असावे.`));
+      return;
+    }
+    const key = `prev-${idx}`;
+    setUploadingField(key);
+    try {
+      const meta = await uploadSubmissionFile(file, 'prev');
+      setRMembers((prev) => prev.map((m, i) => (i === idx ? { ...m, cv: meta.storagePath } : m)));
+    } catch (err) {
+      setRError(err instanceof Error ? err.message : 'Failed to upload previous work document.');
+    } finally {
+      setUploadingField((cur) => (cur === key ? '' : cur));
     }
   };
 
@@ -227,12 +285,13 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
   const handleDeckUpload = async (file: File | undefined) => {
     if (!file) return;
     setRError('');
-    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-      setRError(L('Solution Deck must be a PDF file.', 'सोल्यूशन डेक PDF स्वरूपात असावा.'));
+    const lower = file.name.toLowerCase();
+    if (!lower.endsWith('.pdf') && !lower.endsWith('.ppt') && !lower.endsWith('.pptx')) {
+      setRError(L('Solution Deck must be a PPT, PPTX, or PDF file.', 'सोल्यूशन डेक PPT, PPTX किंवा PDF स्वरूपात असावा.'));
       return;
     }
-    if (file.size > 15 * 1024 * 1024) {
-      setRError(L('Solution Deck PDF must be 15 MB or less.', 'सोल्यूशन डेक PDF १५ MB पेक्षा कमी असावा.'));
+    if (file.size > 20 * 1024 * 1024) {
+      setRError(L('Solution Deck must be 20 MB or less.', 'सोल्यूशन डेक २० MB पेक्षा कमी असावा.'));
       return;
     }
     setUploadingField('deck');
@@ -242,17 +301,39 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
       setRDeckMb(meta.mb);
       setRDeckPath(meta.storagePath);
     } catch (err) {
-      setRError(err instanceof Error ? err.message : 'Failed to upload Solution Deck PDF.');
+      setRError(err instanceof Error ? err.message : 'Failed to upload Solution Deck.');
     } finally {
       setUploadingField((cur) => (cur === 'deck' ? '' : cur));
     }
   };
 
+  const readVideoDuration = (file: File): Promise<number> =>
+    new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
+      const vid = document.createElement('video');
+      vid.preload = 'metadata';
+      vid.onloadedmetadata = () => {
+        const secs = Math.round(vid.duration || 0);
+        URL.revokeObjectURL(url);
+        resolve(secs);
+      };
+      vid.onerror = () => {
+        URL.revokeObjectURL(url);
+        resolve(0);
+      };
+      vid.src = url;
+    });
+
   const handleVideoUpload = async (file: File | undefined) => {
     if (!file) return;
     setRError('');
     if (file.size > 50 * 1024 * 1024) {
-      setRError(L('Demo Video must be 50 MB or less.', 'डेमो व्हिडिओ ५० MB पेक्षा कमी असावा.'));
+      setRError(L('Solution Video must be 50 MB or less.', 'सोल्यूशन व्हिडिओ ५० MB पेक्षा कमी असावा.'));
+      return;
+    }
+    const measuredSec = await readVideoDuration(file);
+    if (measuredSec > 300) {
+      setRError(L('Solution Video must be 5 minutes (300 seconds) or less.', 'सोल्यूशन व्हिडिओ ५ मिनिटांपेक्षा (३०० सेकंद) कमी असावा.'));
       return;
     }
     setUploadingField('video');
@@ -261,15 +342,16 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
       setRVideo(meta.name);
       setRVideoMb(meta.mb);
       setRVideoPath(meta.storagePath);
+      setRVideoSec(measuredSec || 1);
     } catch (err) {
-      setRError(err instanceof Error ? err.message : 'Failed to upload Demo Video.');
+      setRError(err instanceof Error ? err.message : 'Failed to upload Solution Video.');
     } finally {
       setUploadingField((cur) => (cur === 'video' ? '' : cur));
     }
   };
 
   const handleParticipantCountChange = (count: number) => {
-    const clamped = Math.min(6, Math.max(1, count));
+    const clamped = Math.min(4, Math.max(1, count));
     setRError('');
     setRMembers((prev) => {
       if (clamped <= prev.length) {
@@ -282,10 +364,10 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
           email: '',
           mobile: '',
           org: '',
-          role: 'Member',
+          role: '',
           lead: false,
           cv: '',
-          cvt: 'resume',
+          cvt: '',
           li: '',
           idt: 'aadhaar',
           idf: '',
@@ -298,58 +380,69 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
 
   const validateRegStep = (step: number): string | null => {
     if (step === 1) {
-      if (!rTeam.trim()) return L('Please enter a Team / Entity Name.', 'कृपया संघाचे नाव भरा.');
-      if (!rCat.trim()) return L('Please select a Category.', 'कृपया गट निवडा.');
-      if (!rState) return L('Please select a State.', 'कृपया राज्य निवडा.');
-      if (!rDist) return L('Please select a District.', 'कृपया जिल्हा निवडा.');
-      const pinVal = (rPin || '411001').trim();
-      if (!/^[1-9][0-9]{5}$/.test(pinVal)) {
-        return L('Please enter a valid 6-digit PIN code.', 'कृपया वैध ६-अंकी पिन कोड भरा.');
+      if (!rTeam.trim()) return L('Please enter Team name.', 'कृपया संघाचे नाव भरा.');
+      if (rMembers.length < 1 || rMembers.length > 4) {
+        return L('Please select Team size (1–4).', 'कृपया संघाचा आकार (१–४) निवडा.');
       }
-      if (!rTitle.trim()) return L('Please enter a Project / Solution Title.', 'कृपया प्रकल्प शीर्षक भरा.');
+      if (!rCat.trim()) return L('Please select Category.', 'कृपया गट निवडा.');
+      if (!rState) return L('Please select State / Union Territory.', 'कृपया राज्य / केंद्रशासित प्रदेश निवडा.');
+      if (!rDist) return L('Please select District.', 'कृपया जिल्हा निवडा.');
+      if (!/^[1-9][0-9]{5}$/.test(rPin.trim())) {
+        return L('Please enter a valid 6-digit Pincode.', 'कृपया वैध ६-अंकी पिनकोड भरा.');
+      }
     } else if (step === 2) {
-      if (!rProb.trim()) return L('Please enter the Problem Statement.', 'कृपया समस्या विधान भरा.');
-      if (!rSol.trim()) return L('Please enter the Proposed Solution.', 'कृपया प्रस्तावित उपाय भरा.');
-    } else if (step === 3) {
-      if (rMembers.length < 1 || rMembers.length > 6) {
-        return L('Please select between 1 and 6 team members.', 'कृपया १ ते ६ संघ सदस्य निवडा.');
+      if (uploadingField.startsWith('id-') || uploadingField.startsWith('prev-')) {
+        return L('Please wait for file upload to finish.', 'कृपया फाइल अपलोड पूर्ण होईपर्यंत थांबा.');
       }
       for (let i = 0; i < rMembers.length; i += 1) {
         const m = rMembers[i];
-        const label = `Member #${i + 1}`;
-        if (!m.name.trim()) return L(`Please enter Full Name for ${label}.`, `कृपया ${label} चे पूर्ण नाव भरा.`);
+        const label = i === 0 ? 'Team Lead' : `Member #${i + 1}`;
+        if (!m.name.trim()) return L(`Please enter Name for ${label}.`, `कृपया ${label} चे नाव भरा.`);
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.email.trim())) {
           return L(`Please enter a valid Email for ${label}.`, `कृपया ${label} चा वैध ईमेल भरा.`);
         }
-        const digits = m.mobile.replace(/[\s+-]/g, '');
-        if (!/^\d{10,13}$/.test(digits)) {
-          return L(`Please enter a valid Mobile number for ${label}.`, `कृपया ${label} चा वैध मोबाईल क्रमांक भरा.`);
+        if (i === 0) {
+          const digits = m.mobile.replace(/[\s+-]/g, '');
+          if (!/^\d{10,13}$/.test(digits)) {
+            return L('Please enter a valid Mobile number for Team Lead.', 'कृपया संघ प्रमुखाचा वैध मोबाईल क्रमांक भरा.');
+          }
+          if (!m.org.trim()) {
+            return L('Please enter Institution / organisation for Team Lead.', 'कृपया संघ प्रमुखाची संस्था भरा.');
+          }
         }
-        if (!m.org.trim()) return L(`Please enter Organisation for ${label}.`, `कृपया ${label} ची संस्था भरा.`);
-        if (!m.idt.trim()) return L(`Please select Gov ID Type for ${label}.`, `कृपया ${label} चे शासकीय ओळखपत्र निवडा.`);
-        if (!m.idf.trim()) return L(`Please upload the Gov ID PDF for ${label}.`, `कृपया ${label} चे शासकीय ओळखपत्र PDF अपलोड करा.`);
+        if (!m.idt.trim()) return L(`Please select Government ID type for ${label}.`, `कृपया ${label} चे शासकीय ओळखपत्र निवडा.`);
+        if (!m.idf.trim()) return L(`Please upload Government ID PDF for ${label}.`, `कृपया ${label} चे शासकीय ओळखपत्र PDF अपलोड करा.`);
       }
-      if (uploadingField.startsWith('id-')) {
-        return L('Please wait for the ID PDF upload to finish.', 'कृपया ओळखपत्र PDF अपलोड पूर्ण होईपर्यंत थांबा.');
-      }
-    } else if (step === 4) {
+    } else if (step === 3) {
       if (uploadingField === 'deck' || uploadingField === 'video') {
         return L('Please wait for file upload to finish.', 'कृपया फाइल अपलोड पूर्ण होईपर्यंत थांबा.');
       }
-      if (!rDeck.trim()) return L('Please upload the Solution Deck PDF.', 'कृपया सोल्यूशन डेक PDF अपलोड करा.');
-      if (rVideo.trim() && (!rVideoSec || rVideoSec <= 0 || rVideoSec > 300)) {
-        return L('Demo Video duration must be between 1 and 300 seconds.', 'डेमो व्हिडिओ कालावधी १ ते ३०० सेकंदांच्या दरम्यान असावा.');
+      if (!rDom.trim()) return L('Please select a Domain.', 'कृपया क्षेत्र निवडा.');
+      if (!rStage.trim()) return L('Please select Current stage.', 'कृपया सद्य टप्पा निवडा.');
+      if (!rTitle.trim()) return L('Please enter Idea title.', 'कृपया कल्पनेचे शीर्षक भरा.');
+      if (!rProb.trim()) return L('Please describe the problem you are solving.', 'कृपया समस्या विधान भरा.');
+      if (!rSol.trim()) return L('Please describe your proposed solution.', 'कृपया प्रस्तावित उपाय भरा.');
+      if (!rDeck.trim()) return L('Please upload your Solution deck (mandatory).', 'कृपया सोल्यूशन डेक अपलोड करा (अनिवार्य).');
+      if (!rVideo.trim()) return L('Please upload your Solution video (mandatory).', 'कृपया सोल्यूशन व्हिडिओ अपलोड करा (अनिवार्य).');
+      if (rVideoSec > 300) {
+        return L('Solution video must be 5 minutes (300 seconds) or less.', 'सोल्यूशन व्हिडिओ ५ मिनिटांपेक्षा (३०० सेकंद) कमी असावा.');
       }
-      if (rProd !== 'No' && !rProdDet.trim()) {
-        return L('Please provide IP Ownership Details.', 'कृपया IP मालकीचा तपशील भरा.');
-      }
+    } else if (step === 4) {
       for (let i = 0; i < qs.length; i += 1) {
-        if (!rAnswers[i]?.trim()) {
-          return L(`Please answer Question Q${i + 1}.`, `कृपया प्रश्न Q${i + 1} चे उत्तर भरा.`);
+        const len = (rAnswers[i] || '').trim().length;
+        if (len < 50) {
+          return L(`Please enter at least 50 characters for Q${i + 1} (${len}/50).`, `कृपया Q${i + 1} साठी किमान ५० अक्षरे लिहा (${len}/50).`);
         }
       }
-      if (!rCitizen || !rCoiDecl || !rIpDecl) {
-        return L('Please accept all required declarations.', 'कृपया सर्व आवश्यक घोषणा स्वीकारा.');
+    } else if (step === 5) {
+      if (!rCitizen) {
+        return L('Please confirm citizenship, residency, and genuine ID documents.', 'कृपया नागरिकत्व, निवास आणि कागदपत्रांची खात्री टिक करा.');
+      }
+      if (hackId === 'biodegradable-packaging' && !rGuideChecked) {
+        return L('Please read and confirm the Participant Guide first.', 'कृपया प्रथम सहभागी मार्गदर्शक वाचून पुष्टी करा.');
+      }
+      if (!rInfoChecked) {
+        return L('Please confirm the information is correct and agree to be contacted.', 'कृपया माहिती अचूक असल्याची पुष्टी टिक करा.');
       }
     }
     return null;
@@ -421,7 +514,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
       setRError(L('Please sign up or log in first to register for this hackathon.', 'हॅकेथॉन नोंदणीसाठी कृपया प्रथम लॉगिन किंवा साइन अप करा.'));
       return;
     }
-    for (let s = 1; s <= 4; s += 1) {
+    for (let s = 1; s <= 5; s += 1) {
       const err = validateRegStep(s);
       if (err) {
         setRStep(s);
@@ -429,7 +522,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
         return;
       }
     }
-    const pinVal = (rPin || '411001').trim();
+    const pinVal = rPin.trim();
     if (!rState) {
       setRError(L('Please select a State in Step 1.', 'कृपया टप्पा १ मध्ये राज्य निवडा.'));
       return;
@@ -460,7 +553,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
             city: (rCity || rDist).trim(),
             pin: pinVal,
             stage: rStage,
-            dom: D.en.n,
+            dom: rDom,
             prob: rProb.trim(),
             sol: rSol.trim(),
             tech: rTech.trim(),
@@ -469,10 +562,10 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
             members: rMembers,
             deck: { name: rDeck, mb: rDeckMb || 0, ...(rDeckPath ? { storagePath: rDeckPath } : {}) },
             video: { name: rVideo, mb: rVideoMb || 0, sec: rVideo ? rVideoSec : 0, ...(rVideoPath ? { storagePath: rVideoPath } : {}) },
-            pw: [],
+            pw: rPw,
             pwFiles: [],
             answers: rAnswers,
-            citizen: rCitizen && rCoiDecl && rIpDecl,
+            citizen: rCitizen && (hackId !== 'biodegradable-packaging' || rGuideChecked) && rInfoChecked,
           }),
         });
         if (!apiRes.ok) {
@@ -500,7 +593,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
         submitted: submittedAt,
         sample: false,
         stage: rStage,
-        dom: D.en.n,
+        dom: rDom,
         prob: rProb.trim(),
         sol: rSol.trim(),
         tech: rTech.trim(),
@@ -509,10 +602,10 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
         video: { name: rVideo, mb: rVideoMb || 0, sec: rVideo ? rVideoSec : 0, ...(rVideoPath ? { storagePath: rVideoPath } : {}) },
         prod: rProd,
         prodDet: rProdDet.trim(),
-        pw: [],
+        pw: rPw,
         pwFiles: [],
         answers: rAnswers,
-        citizen: rCitizen && rCoiDecl && rIpDecl,
+        citizen: rCitizen && (hackId !== 'biodegradable-packaging' || rGuideChecked) && rInfoChecked,
         mentors: [],
         status: 'submitted',
         screen: null,
@@ -723,7 +816,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
 
                     {/* Hexagon Stepper matching screenshot */}
                     <ol className="stepper">
-                      {['Hackathon & team', 'Your idea', 'Team members', 'Questions & IP', 'Review & submit'].map((lbl, idx) => (
+                      {['Hackathon & team', 'Team members', 'Your idea', 'Questions', 'Review & submit'].map((lbl, idx) => (
                         <li
                           key={lbl}
                           className={rStep === idx + 1 ? 'on' : rStep > idx + 1 ? 'done' : ''}
@@ -734,30 +827,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                       ))}
                     </ol>
 
-                    {hackId === 'biodegradable-packaging' && !guideAck && !rSubmittedRef ? (
-                  <div className="demo-lock">
-                    <Ic name="shield" size={20} />
-                    <div style={{ flex: 1 }}>
-                      <strong>{L('Mandatory: read the Participant Guide before you register', 'अनिवार्य: नोंदणीपूर्वी सहभागी मार्गदर्शक वाचा')}</strong>
-                      <div style={{ fontSize: '.86rem' }}>
-                        {L('Review the ≥90% biodegradability criteria and 3 jury gates first.', '≥९०% जैवविघटनशीलता निकष व अटी प्रथम पहा.')}
-                      </div>
-                    </div>
-                    <Link className="btn btn-navy btn-sm" to="/hackathons/biodegradable-packaging/guide">
-                      {L('Open the Participant Guide', 'सहभागी मार्गदर्शक उघडा')}
-                    </Link>
-                    <button
-                      type="button"
-                      className="btn btn-line btn-sm"
-                      onClick={() => {
-                        setGuideAck(true);
-                        localStorage.setItem('hiive-ack-biodegradable-packaging', '1');
-                      }}
-                    >
-                      {L('Unlock form', 'फॉर्म उघडा')}
-                    </button>
-                  </div>
-                ) : rSubmittedRef ? (
+                    {rSubmittedRef ? (
                   <div className="success">
                     <div className="tick"><Ic name="check" size={32} /></div>
                     <h2>{L('Application Submitted', 'अर्ज यशस्वीरीत्या सादर')}</h2>
@@ -790,13 +860,41 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                     {rStep === 1 && (
                       <div className="fgrid">
                         <div className="fld">
-                          <label>{L('Team / Entity Name', 'संघाचे नाव')} <span className="req">*</span></label>
+                          <label>{L('Hackathon', 'हॅकेथॉन')} <span className="req">*</span></label>
+                          <select
+                            value={hackId}
+                            onChange={(e) => {
+                              setRError('');
+                              nav(`/hackathons/${e.target.value}/register`);
+                            }}
+                          >
+                            {HACKS.map((h) => (
+                              <option key={h.id} value={h.id}>
+                                {lang === 'mr' ? h.mr.n : h.en.n}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="fld">
+                          <label>{L('Team name', 'संघाचे नाव')} <span className="req">*</span></label>
                           <input value={rTeam} onChange={(e) => setRTeam(e.target.value)} />
+                        </div>
+                        <div className="fld">
+                          <label>{L('Team size (including lead)', 'संघाचा आकार (प्रमुखासह)')} <span className="req">*</span></label>
+                          <select
+                            value={rMembers.length}
+                            onChange={(e) => handleParticipantCountChange(Number(e.target.value))}
+                          >
+                            {[1, 2, 3, 4].map((n) => (
+                              <option key={n} value={n}>{n}</option>
+                            ))}
+                          </select>
                         </div>
                         <div className="fld">
                           <label>{L('Category', 'गट')} <span className="req">*</span></label>
                           <select value={rCat} onChange={(e) => setRCat(e.target.value)}>
                             <option>Startup</option>
+                            <option>Academic institution / nodal centre</option>
                             <option>Researcher / Scientist</option>
                             <option>Student team</option>
                             <option>MSME</option>
@@ -804,7 +902,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                           </select>
                         </div>
                         <div className="fld">
-                          <label>{L('State', 'राज्य')} <span className="req">*</span></label>
+                          <label>{L('State / Union Territory', 'राज्य / केंद्रशासित प्रदेश')} <span className="req">*</span></label>
                           <select
                             value={rState}
                             onChange={(e) => {
@@ -836,68 +934,29 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                           </select>
                         </div>
                         <div className="fld">
-                          <label>{L('City / Town', 'शहर / गाव')}</label>
+                          <label>{L('City / Town / Village', 'शहर / गाव')}</label>
                           <input
                             type="text"
                             value={rCity}
-                            placeholder={L('Enter city or town', 'शहर किंवा गाव टाका')}
+                            placeholder={L('Enter city, town or village', 'शहर किंवा गाव टाका')}
                             onChange={(e) => setRCity(e.target.value)}
                           />
                         </div>
                         <div className="fld">
-                          <label>{L('PIN Code', 'पिन कोड')}</label>
-                          <input value={rPin} onChange={(e) => setRPin(e.target.value)} />
-                        </div>
-                        <div className="fld">
-                          <label>{L('Development Stage', 'विकास टप्पा')}</label>
-                          <select value={rStage} onChange={(e) => setRStage(e.target.value)}>
-                            <option>Concept / early R&D</option>
-                            <option>Lab prototype</option>
-                            <option>Validated lab prototype</option>
-                            <option>Pilot-ready</option>
-                          </select>
-                        </div>
-                        <div className="fld full">
-                          <label>{L('Project / Solution Title', 'प्रकल्प शीर्षक')} <span className="req">*</span></label>
-                          <input value={rTitle} onChange={(e) => setRTitle(e.target.value)} />
+                          <label>{L('Pincode', 'पिनकोड')} <span className="req">*</span></label>
+                          <input
+                            maxLength={6}
+                            inputMode="numeric"
+                            placeholder="400001"
+                            value={rPin}
+                            onChange={(e) => setRPin(e.target.value.replace(/\D/g, ''))}
+                          />
                         </div>
                       </div>
                     )}
 
                     {rStep === 2 && (
-                      <div className="fgrid">
-                        <div className="fld full">
-                          <label>{L('Problem statement', 'समस्या विधान')} <span className="req">*</span></label>
-                          <textarea rows={3} value={rProb} onChange={(e) => setRProb(e.target.value)} />
-                        </div>
-                        <div className="fld full">
-                          <label>{L('Proposed solution', 'प्रस्तावित उपाय')} <span className="req">*</span></label>
-                          <textarea rows={3} value={rSol} onChange={(e) => setRSol(e.target.value)} />
-                        </div>
-                        <div className="fld full">
-                          <label>{L('Core technology / material', 'मुख्य तंत्रज्ञान / साहित्य')}</label>
-                          <input value={rTech} onChange={(e) => setRTech(e.target.value)} />
-                        </div>
-                      </div>
-                    )}
-
-                    {rStep === 3 && (
                       <div>
-                        <div className="fgrid" style={{ marginBottom: 14 }}>
-                          <div className="fld">
-                            <label>{L('Number of participants (1–6)', 'सहभागींची संख्या (१–६)')} <span className="req">*</span></label>
-                            <select
-                              value={rMembers.length}
-                              onChange={(e) => handleParticipantCountChange(Number(e.target.value))}
-                            >
-                              {[1, 2, 3, 4, 5, 6].map((n) => (
-                                <option key={n} value={n}>
-                                  {n} {n === 1 ? L('participant', 'सहभागी') : L('participants', 'सहभागी')}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        </div>
                         <p className="muted">
                           {L('Fill details and government ID proof for all selected team members.', 'निवडलेल्या सर्व संघ सदस्यांची माहिती व शासकीय ओळखपत्र भरा.')}
                         </p>
@@ -905,138 +964,503 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                           <div key={idx} className="member">
                             <div className="mh">
                               <Ic name="users" size={16} /> Member #{idx + 1} {m.lead ? '(Team Lead)' : ''}
-                              {rMembers.length > 1 && idx > 0 && (
-                                <button
-                                  type="button"
-                                  className="linkbtn"
-                                  style={{ marginLeft: 'auto' }}
-                                  onClick={() => setRMembers(rMembers.filter((_, i) => i !== idx))}
-                                >
-                                  Remove
-                                </button>
-                              )}
                             </div>
                             <div className="fgrid">
-                              <div className="fld"><label>Full name <span className="req">*</span></label><input required value={m.name} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], name: e.target.value }; setRMembers(n); }} /></div>
-                              <div className="fld"><label>Email <span className="req">*</span></label><input type="email" required value={m.email} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], email: e.target.value }; setRMembers(n); }} /></div>
-                              <div className="fld"><label>Mobile <span className="req">*</span></label><input required value={m.mobile} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], mobile: e.target.value }; setRMembers(n); }} /></div>
-                              <div className="fld"><label>Organisation <span className="req">*</span></label><input required value={m.org} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], org: e.target.value }; setRMembers(n); }} /></div>
                               <div className="fld">
-                                <label>Gov ID Type <span className="req">*</span></label>
+                                <label>{idx === 0 ? 'Full name' : 'Name'} <span className="req">*</span></label>
+                                <input required value={m.name} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], name: e.target.value }; setRMembers(n); }} />
+                              </div>
+                              <div className="fld">
+                                <label>Email <span className="req">*</span></label>
+                                <input type="email" required value={m.email} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], email: e.target.value }; setRMembers(n); }} />
+                              </div>
+                              {idx === 0 && (
+                                <div className="fld">
+                                  <label>Mobile number <span className="req">*</span></label>
+                                  <input required value={m.mobile} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], mobile: e.target.value }; setRMembers(n); }} />
+                                </div>
+                              )}
+                              <div className="fld">
+                                <label>{idx === 0 ? <>Institution / organisation <span className="req">*</span></> : 'Institution (if different)'}</label>
+                                <input required={idx === 0} value={m.org} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], org: e.target.value }; setRMembers(n); }} />
+                              </div>
+                              {idx === 0 && (
+                                <div className="fld">
+                                  <label>Course / designation</label>
+                                  <input value={m.role} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], role: e.target.value }; setRMembers(n); }} />
+                                </div>
+                              )}
+                              <div className="fld">
+                                <label>Document type</label>
+                                <select value={m.cvt} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], cvt: e.target.value }; setRMembers(n); }}>
+                                  <option value="">Select document type</option>
+                                  {PREV_TYPES.map(([k, en, mr]) => (
+                                    <option key={k} value={k}>{lang === 'mr' ? mr : en}</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="fld">
+                                <label>Previous work document</label>
+                                <div className="file-picker">
+                                  <span className="file-btn">Choose file</span>
+                                  <span className={`file-name${m.cv ? '' : ' empty'}`}>
+                                    {uploadingField === `prev-${idx}`
+                                      ? 'Uploading...'
+                                      : m.cv
+                                        ? displayFileName(m.cv)
+                                        : 'No file chosen'}
+                                  </span>
+                                  <input
+                                    type="file"
+                                    accept=".pdf,.ppt,.pptx,application/pdf"
+                                    onChange={(e) => {
+                                      void handleMemberPrevDocUpload(idx, e.target.files?.[0]);
+                                    }}
+                                  />
+                                </div>
+                              </div>
+                              <div className="fld">
+                                <label>LinkedIn profile</label>
+                                <input type="url" placeholder="https://linkedin.com/in/..." value={m.li} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], li: e.target.value }; setRMembers(n); }} />
+                              </div>
+                              <div className="fld">
+                                <label>Government ID type <span className="req">*</span></label>
                                 <select value={m.idt} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], idt: e.target.value }; setRMembers(n); }}>
                                   {ID_TYPES.map(([k, en, mr]) => <option key={k} value={k}>{lang === 'mr' ? mr : en}</option>)}
                                 </select>
                               </div>
                               <div className="fld">
-                                <label>Gov ID PDF (≤ 10 MB) <span className="req">*</span></label>
-                                <input
-                                  type="file"
-                                  accept=".pdf,application/pdf"
-                                  onChange={(e) => {
-                                    void handleMemberIdUpload(idx, e.target.files?.[0]);
-                                  }}
-                                />
-                                {uploadingField === `id-${idx}` ? (
-                                  <small className="muted">Uploading PDF...</small>
-                                ) : m.idf ? (
-                                  <small className="muted">Saved: {m.idf.split('/').pop()}</small>
-                                ) : null}
+                                <label>Government ID (PDF ≤ 10 MB) <span className="req">*</span></label>
+                                <div className="file-picker">
+                                  <span className="file-btn">Choose file</span>
+                                  <span className={`file-name${m.idf ? '' : ' empty'}`}>
+                                    {uploadingField === `id-${idx}`
+                                      ? 'Uploading PDF...'
+                                      : m.idf
+                                        ? displayFileName(m.idf)
+                                        : 'No file chosen'}
+                                  </span>
+                                  <input
+                                    type="file"
+                                    accept=".pdf,application/pdf"
+                                    onChange={(e) => {
+                                      void handleMemberIdUpload(idx, e.target.files?.[0]);
+                                    }}
+                                  />
+                                </div>
                               </div>
                             </div>
                           </div>
                         ))}
+
+                        <div style={{ marginTop: 18 }}>
+                          <div className="sub-h" style={{ marginBottom: 8 }}>
+                            <Ic name="file" size={16} /> Previous work (optional)
+                          </div>
+                          {rPw.map((pw, pi) => (
+                            <div key={pi} className="member" style={{ marginBottom: 10 }}>
+                              <div className="mh">
+                                Previous work #{pi + 1}
+                                <button
+                                  type="button"
+                                  className="linkbtn"
+                                  style={{ marginLeft: 'auto' }}
+                                  onClick={() => setRPw(rPw.filter((_, j) => j !== pi))}
+                                >
+                                  Remove
+                                </button>
+                              </div>
+                              <div className="fgrid">
+                                <div className="fld">
+                                  <label>Title</label>
+                                  <input value={pw.title} onChange={(e) => { const n = [...rPw]; n[pi] = { ...n[pi], title: e.target.value }; setRPw(n); }} />
+                                </div>
+                                <div className="fld">
+                                  <label>Type</label>
+                                  <select value={pw.type} onChange={(e) => { const n = [...rPw]; n[pi] = { ...n[pi], type: e.target.value }; setRPw(n); }}>
+                                    {PW_TYPES.map(([k, en, mr]) => <option key={k} value={k}>{lang === 'mr' ? mr : en}</option>)}
+                                  </select>
+                                </div>
+                                <div className="fld">
+                                  <label>Year</label>
+                                  <input value={pw.year} placeholder="2025" onChange={(e) => { const n = [...rPw]; n[pi] = { ...n[pi], year: e.target.value }; setRPw(n); }} />
+                                </div>
+                                <div className="fld">
+                                  <label>Link</label>
+                                  <input type="url" placeholder="https://..." value={pw.link} onChange={(e) => { const n = [...rPw]; n[pi] = { ...n[pi], link: e.target.value }; setRPw(n); }} />
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                          <button
+                            type="button"
+                            className="btn btn-line btn-sm"
+                            onClick={() => setRPw([...rPw, { title: '', type: 'project', year: '', link: '' }])}
+                          >
+                            + Add previous work
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {rStep === 3 && (
+                      <div>
+                        <div className="fgrid">
+                          <div className="fld">
+                            <label>{L('Domain', 'क्षेत्र')} <span className="req">*</span></label>
+                            <select value={rDom} onChange={(e) => setRDom(e.target.value)}>
+                              {Object.values(DOM).map((d) => (
+                                <option key={d.en.n} value={d.en.n}>
+                                  {lang === 'mr' ? d.mr.n : d.en.n}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="fld">
+                            <label>{L('Current stage', 'सद्य टप्पा')} <span className="req">*</span></label>
+                            <select value={rStage} onChange={(e) => setRStage(e.target.value)}>
+                              <option>Idea</option>
+                              <option>Proof of concept</option>
+                              <option>Working prototype</option>
+                              <option>Validated lab prototype</option>
+                              <option>Pilot-ready</option>
+                            </select>
+                          </div>
+                          <div className="fld full">
+                            <label>{L('Idea title', 'कल्पनेचे शीर्षक')} <span className="req">*</span></label>
+                            <input value={rTitle} onChange={(e) => setRTitle(e.target.value)} />
+                          </div>
+                          <div className="fld full">
+                            <label>{L('Problem you are solving', 'तुम्ही सोडवत असलेली समस्या')} <span className="req">*</span></label>
+                            <textarea rows={4} maxLength={600} value={rProb} onChange={(e) => setRProb(e.target.value)} />
+                            <div className="char-count">{rProb.length} / 600</div>
+                          </div>
+                          <div className="fld full">
+                            <label>{L('Proposed solution', 'प्रस्तावित उपाय')} <span className="req">*</span></label>
+                            <textarea rows={4} maxLength={800} value={rSol} onChange={(e) => setRSol(e.target.value)} />
+                            <div className="char-count">{rSol.length} / 800</div>
+                          </div>
+                          <div className="fld full">
+                            <label>{L('Technology / approach', 'तंत्रज्ञान / पद्धत')}</label>
+                            <input value={rTech} onChange={(e) => setRTech(e.target.value)} />
+                          </div>
+                          <div className="fld full">
+                            <label>{L('Do you need production support?', 'तुम्हाला उत्पादन सहाय्याची गरज आहे का?')} <span className="req">*</span></label>
+                            <div className="yn-row" role="group" aria-label="Production support">
+                              {(['Yes', 'No'] as const).map((opt) => (
+                                <button
+                                  key={opt}
+                                  type="button"
+                                  className={`yn-btn${rProd === opt ? ' on' : ''}`}
+                                  onClick={() => setRProd(opt)}
+                                >
+                                  {opt}
+                                </button>
+                              ))}
+                            </div>
+                            <small>
+                              {L(
+                                'For example, help to make a pilot batch, moulds or tooling, machine trials, or scale-up with a manufacturing partner.',
+                                'उदा. पायलट बॅच बनवणे, साचे किंवा टूलिंग, मशीन चाचण्या किंवा उत्पादकासह विस्तार करण्यासाठी मदत.'
+                              )}
+                            </small>
+                          </div>
+                          {rProd === 'Yes' && (
+                            <div className="fld full">
+                              <label>{L('Production support details', 'उत्पादन सहाय्याचा तपशील')}</label>
+                              <textarea rows={2} value={rProdDet} onChange={(e) => setRProdDet(e.target.value)} />
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="upload-sec-hd">
+                          <Ic name="file" size={18} />
+                          <span>{L('Solution deck and solution video (both mandatory)', 'सोल्यूशन डेक आणि सोल्यूशन व्हिडिओ (दोन्ही अनिवार्य)')}</span>
+                        </div>
+                        <p className="upload-sec-sub">
+                          <Ic name="info" size={15} />
+                          <span>{L('Hover over a box below (or tap "Guidelines") to see what to include.', 'काय समाविष्ट करावे हे पाहण्यासाठी खालील बॉक्सवर हॉवर करा (किंवा "Guidelines" वर क्लिक करा).')}</span>
+                        </p>
+
+                        <div className="upload-grid">
+                          <div
+                            className="upload-card"
+                            onMouseEnter={() => setRDeckGuideOpen(true)}
+                            onMouseLeave={() => setRDeckGuideOpen(false)}
+                          >
+                            <div className="upload-card-hd">
+                              <label>Solution deck <span className="req">*</span></label>
+                              <button
+                                type="button"
+                                className="guide-pill"
+                                onClick={() => setRDeckGuideOpen((v) => !v)}
+                              >
+                                <Ic name="info" size={14} /> Guidelines
+                              </button>
+                            </div>
+                            <div className="file-picker">
+                              <span className="file-btn">Choose file</span>
+                              <span className={`file-name${rDeck ? '' : ' empty'}`}>
+                                {uploadingField === 'deck' ? 'Uploading...' : rDeck || 'No file chosen'}
+                              </span>
+                              <input
+                                type="file"
+                                accept=".pdf,.ppt,.pptx,application/pdf,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                                onChange={(e) => {
+                                  void handleDeckUpload(e.target.files?.[0]);
+                                }}
+                              />
+                            </div>
+                            <small className="muted">PPT / PPTX (PDF export also accepted) · up to 20 MB</small>
+                            {rDeckGuideOpen && (
+                              <div className="guide-tip">
+                                <strong>Include in your deck:</strong>
+                                <ul>
+                                  <li>Problem &amp; why current options fail</li>
+                                  <li>Bio-based material, formulation &amp; lab evidence</li>
+                                  <li>Cost, manufacturing fit &amp; team plan</li>
+                                </ul>
+                              </div>
+                            )}
+                          </div>
+
+                          <div
+                            className="upload-card"
+                            onMouseEnter={() => setRVideoGuideOpen(true)}
+                            onMouseLeave={() => setRVideoGuideOpen(false)}
+                          >
+                            <div className="upload-card-hd">
+                              <label>Solution video (up to 5 minutes) <span className="req">*</span></label>
+                              <button
+                                type="button"
+                                className="guide-pill"
+                                onClick={() => setRVideoGuideOpen((v) => !v)}
+                              >
+                                <Ic name="info" size={14} /> Guidelines
+                              </button>
+                            </div>
+                            <div className="file-picker">
+                              <span className="file-btn">Choose file</span>
+                              <span className={`file-name${rVideo ? '' : ' empty'}`}>
+                                {uploadingField === 'video' ? 'Uploading...' : rVideo || 'No file chosen'}
+                              </span>
+                              <input
+                                type="file"
+                                accept="video/mp4,video/quicktime,video/webm,video/*"
+                                onChange={(e) => {
+                                  void handleVideoUpload(e.target.files?.[0]);
+                                }}
+                              />
+                            </div>
+                            {rVideo && rVideoSec > 0 && (
+                              <div className="vid-ok">Video length {fmtDur(rVideoSec)} ✓</div>
+                            )}
+                            <small className="muted">MP4, MOV or WebM · up to 5 minutes · up to 50 MB</small>
+                            {rVideoGuideOpen && (
+                              <div className="guide-tip">
+                                <strong>Include in your video:</strong>
+                                <ul>
+                                  <li>1–5 min team &amp; solution walkthrough</li>
+                                  <li>Prototype / sample demo or test clip</li>
+                                  <li>Clear voiceover in English or Marathi</li>
+                                </ul>
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     )}
 
                     {rStep === 4 && (
-                      <div>
-                        <div className="fgrid">
-                          <div className="fld">
-                            <label>Solution Deck (PDF ≤ 15 MB) <span className="req">*</span></label>
-                            <input
-                              type="file"
-                              accept=".pdf,application/pdf"
-                              onChange={(e) => {
-                                void handleDeckUpload(e.target.files?.[0]);
-                              }}
-                            />
-                            {uploadingField === 'deck' ? (
-                              <small className="muted">Uploading PDF...</small>
-                            ) : rDeck ? (
-                              <small className="muted">
-                                Uploaded: {rDeck}
-                                {rDeckMb ? ` (${rDeckMb} MB)` : ''}
-                              </small>
-                            ) : null}
-                          </div>
-                          <div className="fld">
-                            <label>Demo Video (MP4 ≤ 5 min, max 50 MB)</label>
-                            <input
-                              type="file"
-                              accept="video/mp4,video/*"
-                              onChange={(e) => {
-                                void handleVideoUpload(e.target.files?.[0]);
-                              }}
-                            />
-                            {uploadingField === 'video' ? (
-                              <small className="muted">Uploading video...</small>
-                            ) : rVideo ? (
-                              <small className="muted">
-                                Uploaded: {rVideo}
-                                {rVideoMb ? ` (${rVideoMb} MB)` : ''}
-                              </small>
-                            ) : null}
-                          </div>
-                          <div className="fld"><label>Video Duration (sec)</label><input type="number" min={1} max={300} value={rVideoSec} onChange={(e) => setRVideoSec(Number(e.target.value) || 0)} /></div>
-                          <div className="fld">
-                            <label>Existing IP / Commercial Product? <span className="req">*</span></label>
-                            <select value={rProd} onChange={(e) => setRProd(e.target.value)}>
-                              <option value="No">No — Pre-commercial / original idea</option>
-                              <option value="Patent pending">Patent application filed</option>
-                              <option value="Granted IP">Granted IP</option>
-                              <option value="Commercial">Commercial product</option>
-                            </select>
-                          </div>
-                          {rProd !== 'No' && (
-                            <div className="fld full"><label>IP Ownership Details <span className="req">*</span></label><textarea required rows={2} value={rProdDet} onChange={(e) => setRProdDet(e.target.value)} /></div>
-                          )}
-                          {qs.map(([enQ, mrQ], qi) => (
-                            <div key={enQ} className="fld full">
-                              <label>Q{qi + 1}. {lang === 'mr' ? mrQ : enQ} <span className="req">*</span></label>
+                      <div className="fgrid">
+                        {qs.map(([enQ, mrQ], qi) => {
+                          const val = rAnswers[qi] || '';
+                          const len = val.trim().length;
+                          return (
+                            <div key={enQ} className="fld full q-fld">
+                              <div className="q-lbl">
+                                <span className="q-badge">Q{qi + 1}</span>
+                                <span>
+                                  {lang === 'mr' ? mrQ : enQ} <span className="req">*</span>
+                                </span>
+                              </div>
                               <textarea
-                                rows={2}
+                                rows={3}
+                                maxLength={1000}
                                 required
-                                value={rAnswers[qi] || ''}
+                                value={val}
                                 onChange={(e) => {
                                   const next = [...rAnswers];
                                   next[qi] = e.target.value;
                                   setRAnswers(next);
                                 }}
                               />
+                              <div className={`char-count${len >= 50 ? ' ok' : ''}`}>
+                                {val.length} / 1000 · minimum 50
+                              </div>
                             </div>
-                          ))}
-                          <div className="fld full">
-                            <label className="chk"><input type="checkbox" checked={rCitizen} onChange={(e) => setRCitizen(e.target.checked)} /> Indian citizen & resident/operating in Maharashtra. <span className="req">*</span></label>
-                            <label className="chk"><input type="checkbox" checked={rCoiDecl} onChange={(e) => setRCoiDecl(e.target.checked)} /> No undisclosed conflict of interest with jury panel. <span className="req">*</span></label>
-                            <label className="chk"><input type="checkbox" checked={rIpDecl} onChange={(e) => setRIpDecl(e.target.checked)} /> Original team work free of third-party IP infringement. <span className="req">*</span></label>
-                          </div>
-                        </div>
+                          );
+                        })}
                       </div>
                     )}
 
                     {rStep === 5 && (
-                      <div className="rv">
-                        <div className="rv-h">
-                          <strong>{L('Application Summary', 'अर्ज सारांश')}</strong>
+                      <div>
+                        <div className="rv-intro">
+                          <Ic name="eye" size={16} />
+                          <span>{L('Please check your details before submitting.', 'सादर करण्यापूर्वी कृपया तुमचा तपशील तपासा.')}</span>
                         </div>
-                        <dl>
-                          <div><dt>Hackathon</dt><dd>{ht.n}</dd></div>
-                          <div><dt>Team & Category</dt><dd>{rTeam || '—'} · {rCat}{rDist || rState ? ` (${[rDist, rState].filter(Boolean).join(', ')})` : ''}</dd></div>
-                          <div><dt>Solution Title</dt><dd>{rTitle || '—'}</dd></div>
-                          <div><dt>Members</dt><dd>{rMembers.map((m) => m.name || 'Unnamed').join(', ')}</dd></div>
-                          <div><dt>Media & IP</dt><dd>{rDeck} · {rVideo} ({rVideoSec}s) · IP: {rProd}</dd></div>
-                          <div><dt>Declarations</dt><dd>Citizen: {rCitizen ? 'Yes' : 'No'} · COI: {rCoiDecl ? 'Yes' : 'No'}</dd></div>
-                        </dl>
+
+                        <div className="rv-wrap">
+                          <div className="rv">
+                            <div className="rv-h">
+                              <strong>1. Hackathon &amp; team</strong>
+                              <button type="button" className="linkbtn" onClick={() => goToRegStep(1)}>Edit</button>
+                            </div>
+                            <dl>
+                              <div><dt>Hackathon</dt><dd>{ht.n}</dd></div>
+                              <div><dt>Team name</dt><dd>{rTeam || '—'}</dd></div>
+                              <div><dt>Team size (including lead)</dt><dd>{rMembers.length}</dd></div>
+                              <div><dt>Category</dt><dd>{rCat || '—'}</dd></div>
+                              <div><dt>State / Union Territory</dt><dd>{rState || '—'}</dd></div>
+                              <div><dt>District</dt><dd>{rDist || '—'}</dd></div>
+                              <div><dt>City / Town / Village</dt><dd>{rCity.trim() || '—'}</dd></div>
+                              <div><dt>Pincode</dt><dd>{rPin || '—'}</dd></div>
+                            </dl>
+                          </div>
+
+                          <div className="rv">
+                            <div className="rv-h">
+                              <strong>2. Team members</strong>
+                              <button type="button" className="linkbtn" onClick={() => goToRegStep(2)}>Edit</button>
+                            </div>
+                            <dl>
+                              {rMembers.map((m, idx) => {
+                                const idLabel = ID_TYPES.find(([k]) => k === m.idt)?.[1] || m.idt || '—';
+                                const docTypeLabel = PREV_TYPES.find(([k]) => k === m.cvt)?.[1] || m.cvt || '—';
+                                if (idx === 0) {
+                                  return (
+                                    <div key={idx} style={{ display: 'contents' }}>
+                                      <div><dt>Full name</dt><dd>{m.name || '—'}</dd></div>
+                                      <div><dt>Email</dt><dd>{m.email || '—'}</dd></div>
+                                      <div><dt>Mobile number</dt><dd>{m.mobile || '—'}</dd></div>
+                                      <div><dt>Institution / organisation</dt><dd>{m.org || '—'}</dd></div>
+                                      <div><dt>Course / designation</dt><dd>{m.role || '—'}</dd></div>
+                                      <div><dt>Team lead · Document type</dt><dd>{docTypeLabel}</dd></div>
+                                      <div><dt>Team lead · Previous work document</dt><dd>{m.cv ? displayFileName(m.cv) : '—'}</dd></div>
+                                      <div><dt>Team lead · LinkedIn profile</dt><dd>{m.li || '—'}</dd></div>
+                                      <div><dt>Team lead · Government ID type</dt><dd>{idLabel}</dd></div>
+                                      <div><dt>Team lead · Government ID</dt><dd>{m.idf ? displayFileName(m.idf) : '—'}</dd></div>
+                                    </div>
+                                  );
+                                }
+                                return (
+                                  <div key={idx} style={{ display: 'contents' }}>
+                                    <div><dt>Member {idx + 1} · Name</dt><dd>{m.name || '—'}</dd></div>
+                                    <div><dt>Member {idx + 1} · Email</dt><dd>{m.email || '—'}</dd></div>
+                                    <div><dt>Member {idx + 1} · Institution (if different)</dt><dd>{m.org || '—'}</dd></div>
+                                    <div><dt>Member {idx + 1} · Document type</dt><dd>{docTypeLabel}</dd></div>
+                                    <div><dt>Member {idx + 1} · Previous work document</dt><dd>{m.cv ? displayFileName(m.cv) : '—'}</dd></div>
+                                    <div><dt>Member {idx + 1} · LinkedIn profile</dt><dd>{m.li || '—'}</dd></div>
+                                    <div><dt>Member {idx + 1} · Government ID type</dt><dd>{idLabel}</dd></div>
+                                    <div><dt>Member {idx + 1} · Government ID</dt><dd>{m.idf ? displayFileName(m.idf) : '—'}</dd></div>
+                                  </div>
+                                );
+                              })}
+                              {(rPw.length > 0 ? rPw : [{ title: '', type: '', year: '', link: '' }]).map((pw, pi) => {
+                                const pwType = PW_TYPES.find(([k]) => k === pw.type)?.[1] || pw.type || '—';
+                                return (
+                                  <div key={`pw-${pi}`} style={{ display: 'contents' }}>
+                                    <div><dt>Previous work {pi + 1} · Title</dt><dd>{pw.title || '—'}</dd></div>
+                                    <div><dt>Previous work {pi + 1} · Type</dt><dd>{pwType}</dd></div>
+                                    <div><dt>Previous work {pi + 1} · Year</dt><dd>{pw.year || '—'}</dd></div>
+                                    <div><dt>Previous work {pi + 1} · Link</dt><dd>{pw.link || '—'}</dd></div>
+                                  </div>
+                                );
+                              })}
+                            </dl>
+                          </div>
+
+                          <div className="rv">
+                            <div className="rv-h">
+                              <strong>3. Your idea</strong>
+                              <button type="button" className="linkbtn" onClick={() => goToRegStep(3)}>Edit</button>
+                            </div>
+                            <dl>
+                              <div><dt>Domain</dt><dd>{rDom || '—'}</dd></div>
+                              <div><dt>Current stage</dt><dd>{rStage || '—'}</dd></div>
+                              <div><dt>Idea title</dt><dd>{rTitle || '—'}</dd></div>
+                              <div><dt>Problem you are solving</dt><dd>{rProb || '—'}</dd></div>
+                              <div><dt>Proposed solution</dt><dd>{rSol || '—'}</dd></div>
+                              <div><dt>Technology / approach</dt><dd>{rTech || '—'}</dd></div>
+                              <div><dt>Production support needed</dt><dd>{rProd || '—'}</dd></div>
+                              <div><dt>Solution deck</dt><dd>{rDeck || '—'}</dd></div>
+                              <div><dt>Solution video</dt><dd>{rVideo || '—'}</dd></div>
+                            </dl>
+                          </div>
+
+                          <div className="rv">
+                            <div className="rv-h">
+                              <strong>4. Questions</strong>
+                              <button type="button" className="linkbtn" onClick={() => goToRegStep(4)}>Edit</button>
+                            </div>
+                            <dl>
+                              {qs.map(([enQ, mrQ], qi) => (
+                                <div key={enQ}>
+                                  <dt>Q{qi + 1} · {lang === 'mr' ? mrQ : enQ}</dt>
+                                  <dd>{rAnswers[qi] || '—'}</dd>
+                                </div>
+                              ))}
+                            </dl>
+                          </div>
+                        </div>
+
+                        <div className="decl-list">
+                          <label className="chk">
+                            <input
+                              type="checkbox"
+                              checked={rCitizen}
+                              onChange={(e) => setRCitizen(e.target.checked)}
+                            />
+                            <span>
+                              I confirm that every team member is a citizen of India and a resident of Maharashtra, and that the ID documents uploaded are genuine. <span className="req">*</span>
+                            </span>
+                          </label>
+
+                          {hackId === 'biodegradable-packaging' && (
+                            <div>
+                              <label className="chk">
+                                <input
+                                  type="checkbox"
+                                  disabled={!guideAck}
+                                  checked={rGuideChecked}
+                                  onChange={(e) => setRGuideChecked(e.target.checked)}
+                                />
+                                <span>
+                                  I have read and understood the Participant Guide (version of 3 November 2026). <span className="req">*</span>
+                                </span>
+                              </label>
+                              {!guideAck && (
+                                <div className="decl-hint">
+                                  <Ic name="info" size={15} />
+                                  <span>You can tick this after confirming at the end of the Participant Guide.</span>
+                                  <Link to="/hackathons/biodegradable-packaging/guide">Open the guide</Link>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          <label className="chk">
+                            <input
+                              type="checkbox"
+                              checked={rInfoChecked}
+                              onChange={(e) => setRInfoChecked(e.target.checked)}
+                            />
+                            <span>
+                              I confirm the information is correct and agree to be contacted about this request. <span className="req">*</span>
+                            </span>
+                          </label>
+                        </div>
                       </div>
                     )}
 
