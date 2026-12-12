@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { DOM, HACKS } from '@hiive/shared';
+import { apiFetch, getApiToken, hasApiBackend } from '../lib/api';
 import { useApp } from '../context/AppContext';
 import { HiiveMark, Ic } from './Icons';
 
 export function PublicLayout({ children }: { children: React.ReactNode }) {
-  const { lang, setLang, fs, setFs, hc, setHc, L, user } = useApp();
+  const { lang, setLang, fs, setFs, hc, setHc, L, user, signOut } = useApp();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [openDrop, setOpenDrop] = useState<string | null>(null);
   const loc = useLocation();
@@ -25,11 +26,17 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
     return '';
   };
 
-  const loginTarget = user
-    ? user.role === 'participant'
-      ? '/hackathons/biodegradable-packaging/register'
-      : '/admin/dashboard'
-    : '/admin/login';
+  const isAdminRole = Boolean(user && (user.role === 'admin' || user.role === 'superadmin'));
+  const showLogout = Boolean(user && !isAdminRole);
+  const loginTarget = isAdminRole ? '/admin/dashboard' : '/admin/login';
+
+  const handleLogout = () => {
+    if (hasApiBackend() && getApiToken()) {
+      void apiFetch('/auth/logout', { method: 'POST' });
+    }
+    signOut();
+    setDrawerOpen(false);
+  };
   const visibleHacks = HACKS.filter((h) => h.id === 'biodegradable-packaging');
 
   const tickerItems: Array<[string, string]> = [
@@ -191,9 +198,15 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
               </li>
 
               <li className="nav-team">
-                <Link to={loginTarget}>
-                  <Ic name="shield" size={15} /> {L('Login', 'लॉगिन')}
-                </Link>
+                {showLogout ? (
+                  <button type="button" className="ddb" onClick={handleLogout}>
+                    <Ic name="shield" size={15} /> {L('Logout', 'लॉगआउट')}
+                  </button>
+                ) : (
+                  <Link to={loginTarget}>
+                    <Ic name="shield" size={15} /> {L('Login', 'लॉगिन')}
+                  </Link>
+                )}
               </li>
 
               <li className={cur('partners')}>
@@ -253,7 +266,13 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
               ))}
             </div>
             <Link to="/events"><Ic name="calendar" size={18} />{L('Events', 'कार्यक्रम')}</Link>
-            <Link to={loginTarget}><Ic name="shield" size={18} />{L('Login', 'लॉगिन')}</Link>
+            {showLogout ? (
+              <button type="button" className="drawer-btn" onClick={handleLogout}>
+                <Ic name="shield" size={18} />{L('Logout', 'लॉगआउट')}
+              </button>
+            ) : (
+              <Link to={loginTarget}><Ic name="shield" size={18} />{L('Login', 'लॉगिन')}</Link>
+            )}
             <div className="grp">{L('More', 'अधिक')}</div>
             <Link to="/partners"><Ic name="users" size={18} />{L('Our Partners', 'आमचे भागीदार')}</Link>
             <Link to="/about"><Ic name="info" size={18} />{L('About', 'आमच्याविषयी')}</Link>

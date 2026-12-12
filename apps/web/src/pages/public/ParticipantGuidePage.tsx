@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { GUIDE_KEY, PG_CRIT, PG_PASS, evaluateGuideScore } from '@hiive/shared';
 import { useApp } from '../../context/AppContext';
 import { Ic } from '../../components/Icons';
@@ -25,6 +25,11 @@ const EXAMPLES: Array<{ name: string; vals: number[]; why: string }> = [
 
 export function ParticipantGuidePage() {
   const { lang, L } = useApp();
+  const [sp] = useSearchParams();
+  const fromReview = sp.get('from') === 'review';
+  const registerTarget = fromReview
+    ? '/hackathons/biodegradable-packaging/register?step=5'
+    : '/hackathons/biodegradable-packaging/register';
   const [vals, setVals] = useState<number[]>([19, 15, 11, 11, 10, 8]);
   const [ack, setAck] = useState(() => localStorage.getItem('hiive-ack-biodegradable-packaging') === '1');
   const [showAllSec, setShowAllSec] = useState(true);
@@ -119,7 +124,7 @@ export function ParticipantGuidePage() {
                 </label>
                 <div className="hcard-act" style={{ marginTop: 12 }}>
                   <Link
-                    to="/hackathons/biodegradable-packaging/register"
+                    to={registerTarget}
                     className={`btn btn-p btn-sm${ack ? '' : ' muted-btn'}`}
                   >
                     {L('Proceed to Team Registration', 'संघ नोंदणीकडे जा')} <Ic name="arrow" size={14} />

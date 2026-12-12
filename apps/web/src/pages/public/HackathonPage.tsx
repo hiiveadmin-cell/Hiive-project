@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ApplicationRecord,
   DISTRICTS,
@@ -34,6 +34,7 @@ type TabMode = 'overview' | 'register' | 'mentor' | 'results';
 
 export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
   const { id, tab: paramTab } = useParams();
+  const [searchParams] = useSearchParams();
   const { lang, L, adm, updateAdm, logAudit, user } = useApp();
   const nav = useNavigate();
 
@@ -43,59 +44,161 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
   const D = DOM[hack.dom];
   const activeTab: TabMode =
     defaultTab || (paramTab === 'mentor' || paramTab === 'results' || paramTab === 'register' ? paramTab : 'register');
+  const draftKey = `hiive-reg-draft-${hackId}`;
+  const requestedStep = Number(searchParams.get('step'));
+
+  const loadDraft = () => {
+    try {
+      const raw = sessionStorage.getItem(draftKey);
+      return raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  };
+  const initialDraft = useMemo(loadDraft, [draftKey]);
 
   const [guideAck, setGuideAck] = useState(() =>
     hackId !== 'biodegradable-packaging' || localStorage.getItem('hiive-ack-biodegradable-packaging') === '1'
   );
   const [demoOn, setDemoOn] = useState(false);
 
-  const [rStep, setRStep] = useState(1);
-  const [rTeam, setRTeam] = useState('');
-  const [rTitle, setRTitle] = useState('');
-  const [rCat, setRCat] = useState('Startup');
-  const [rState, setRState] = useState('');
-  const [rDist, setRDist] = useState('');
-  const [rCity, setRCity] = useState('');
-  const [rPin, setRPin] = useState('');
-  const [rDom, setRDom] = useState(D.en.n);
-  const [rStage, setRStage] = useState('Proof of concept');
-  const [rProb, setRProb] = useState('');
-  const [rSol, setRSol] = useState('');
-  const [rTech, setRTech] = useState('');
-  const [rAnswers, setRAnswers] = useState<string[]>(['', '', '', '', '', '']);
-  const [rMembers, setRMembers] = useState<TeamMember[]>([
-    {
-      name: '', email: '', mobile: '', org: '', role: '', lead: true,
-      cv: '', cvt: '', li: '', idt: 'aadhaar', idf: '', addr: '',
-    },
-    {
-      name: '', email: '', mobile: '', org: '', role: '', lead: false,
-      cv: '', cvt: '', li: '', idt: 'aadhaar', idf: '', addr: '',
-    },
-  ]);
-  const [rPw, setRPw] = useState<PreviousWorkItem[]>([]);
-  const [rDeck, setRDeck] = useState('');
-  const [rDeckMb, setRDeckMb] = useState(0);
-  const [rDeckPath, setRDeckPath] = useState('');
-  const [rVideo, setRVideo] = useState('');
-  const [rVideoMb, setRVideoMb] = useState(0);
-  const [rVideoPath, setRVideoPath] = useState('');
-  const [rVideoSec, setRVideoSec] = useState(0);
+  const [rStep, setRStep] = useState(() =>
+    requestedStep >= 1 && requestedStep <= 5 ? requestedStep : 1
+  );
+  const [rTeam, setRTeam] = useState(() => String(initialDraft?.rTeam || ''));
+  const [rTitle, setRTitle] = useState(() => String(initialDraft?.rTitle || ''));
+  const [rCat, setRCat] = useState(() => String(initialDraft?.rCat || 'Startup'));
+  const [rState, setRState] = useState(() => String(initialDraft?.rState || ''));
+  const [rDist, setRDist] = useState(() => String(initialDraft?.rDist || ''));
+  const [rCity, setRCity] = useState(() => String(initialDraft?.rCity || ''));
+  const [rPin, setRPin] = useState(() => String(initialDraft?.rPin || ''));
+  const [rDom, setRDom] = useState(() => String(initialDraft?.rDom || D.en.n));
+  const [rStage, setRStage] = useState(() => String(initialDraft?.rStage || 'Proof of concept'));
+  const [rProb, setRProb] = useState(() => String(initialDraft?.rProb || ''));
+  const [rSol, setRSol] = useState(() => String(initialDraft?.rSol || ''));
+  const [rTech, setRTech] = useState(() => String(initialDraft?.rTech || ''));
+  const [rAnswers, setRAnswers] = useState<string[]>(() =>
+    Array.isArray(initialDraft?.rAnswers) && initialDraft.rAnswers.length
+      ? (initialDraft.rAnswers as string[])
+      : ['', '', '', '', '', '']
+  );
+  const [rMembers, setRMembers] = useState<TeamMember[]>(() =>
+    Array.isArray(initialDraft?.rMembers) && initialDraft.rMembers.length
+      ? (initialDraft.rMembers as TeamMember[])
+      : [
+          {
+            name: '', email: '', mobile: '', org: '', role: '', lead: true,
+            cv: '', cvt: '', li: '', idt: 'aadhaar', idf: '', addr: '',
+          },
+          {
+            name: '', email: '', mobile: '', org: '', role: '', lead: false,
+            cv: '', cvt: '', li: '', idt: 'aadhaar', idf: '', addr: '',
+          },
+        ]
+  );
+  const [rPw, setRPw] = useState<PreviousWorkItem[]>(() =>
+    Array.isArray(initialDraft?.rPw) ? (initialDraft.rPw as PreviousWorkItem[]) : []
+  );
+  const [rDeck, setRDeck] = useState(() => String(initialDraft?.rDeck || ''));
+  const [rDeckMb, setRDeckMb] = useState(() => Number(initialDraft?.rDeckMb || 0));
+  const [rDeckPath, setRDeckPath] = useState(() => String(initialDraft?.rDeckPath || ''));
+  const [rVideo, setRVideo] = useState(() => String(initialDraft?.rVideo || ''));
+  const [rVideoMb, setRVideoMb] = useState(() => Number(initialDraft?.rVideoMb || 0));
+  const [rVideoPath, setRVideoPath] = useState(() => String(initialDraft?.rVideoPath || ''));
+  const [rVideoSec, setRVideoSec] = useState(() => Number(initialDraft?.rVideoSec || 0));
   const [rDeckGuideOpen, setRDeckGuideOpen] = useState(false);
   const [rVideoGuideOpen, setRVideoGuideOpen] = useState(false);
   const [uploadingField, setUploadingField] = useState('');
-  const [rProd, setRProd] = useState('No');
-  const [rProdDet, setRProdDet] = useState('');
-  const [rCitizen, setRCitizen] = useState(false);
-  const [rGuideChecked, setRGuideChecked] = useState(false);
-  const [rInfoChecked, setRInfoChecked] = useState(false);
+  const [rProd, setRProd] = useState(() => String(initialDraft?.rProd || 'No'));
+  const [rProdDet, setRProdDet] = useState(() => String(initialDraft?.rProdDet || ''));
+  const [rCitizen, setRCitizen] = useState(() => Boolean(initialDraft?.rCitizen));
+  const [rGuideChecked, setRGuideChecked] = useState(() => Boolean(initialDraft?.rGuideChecked));
+  const [rInfoChecked, setRInfoChecked] = useState(() => Boolean(initialDraft?.rInfoChecked));
   const [rSubmittedRef, setRSubmittedRef] = useState('');
   const [rError, setRError] = useState('');
   const [rSubmitting, setRSubmitting] = useState(false);
 
   useEffect(() => {
-    setRDom(D.en.n);
-  }, [hackId, D.en.n]);
+    if (!initialDraft?.rDom) setRDom(D.en.n);
+  }, [hackId, D.en.n, initialDraft]);
+
+  useEffect(() => {
+    if (requestedStep >= 1 && requestedStep <= 5) {
+      setRStep(requestedStep);
+    } else {
+      setRStep(1);
+    }
+  }, [requestedStep]);
+
+  useEffect(() => {
+    if (rSubmittedRef) return;
+    try {
+      sessionStorage.setItem(
+        draftKey,
+        JSON.stringify({
+          rTeam,
+          rTitle,
+          rCat,
+          rState,
+          rDist,
+          rCity,
+          rPin,
+          rDom,
+          rStage,
+          rProb,
+          rSol,
+          rTech,
+          rAnswers,
+          rMembers,
+          rPw,
+          rDeck,
+          rDeckMb,
+          rDeckPath,
+          rVideo,
+          rVideoMb,
+          rVideoPath,
+          rVideoSec,
+          rProd,
+          rProdDet,
+          rCitizen,
+          rGuideChecked,
+          rInfoChecked,
+        })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [
+    draftKey,
+    rSubmittedRef,
+    rTeam,
+    rTitle,
+    rCat,
+    rState,
+    rDist,
+    rCity,
+    rPin,
+    rDom,
+    rStage,
+    rProb,
+    rSol,
+    rTech,
+    rAnswers,
+    rMembers,
+    rPw,
+    rDeck,
+    rDeckMb,
+    rDeckPath,
+    rVideo,
+    rVideoMb,
+    rVideoPath,
+    rVideoSec,
+    rProd,
+    rProdDet,
+    rCitizen,
+    rGuideChecked,
+    rInfoChecked,
+  ]);
 
   useEffect(() => {
     const syncGuide = () => {
@@ -200,7 +303,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
           lead: false,
           cv: 'rohan_cv.pdf',
           cvt: 'resume',
-          li: '',
+          li: 'https://linkedin.com/in/rohan-joshi',
           idt: 'voter',
           idf: 'rohan_epic.pdf',
           addr: '',
@@ -387,6 +490,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
       if (!rCat.trim()) return L('Please select Category.', 'कृपया गट निवडा.');
       if (!rState) return L('Please select State / Union Territory.', 'कृपया राज्य / केंद्रशासित प्रदेश निवडा.');
       if (!rDist) return L('Please select District.', 'कृपया जिल्हा निवडा.');
+      if (!rCity.trim()) return L('Please enter City / Town / Village.', 'कृपया शहर / गाव भरा.');
       if (!/^[1-9][0-9]{5}$/.test(rPin.trim())) {
         return L('Please enter a valid 6-digit Pincode.', 'कृपया वैध ६-अंकी पिनकोड भरा.');
       }
@@ -412,6 +516,10 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
         }
         if (!m.idt.trim()) return L(`Please select Government ID type for ${label}.`, `कृपया ${label} चे शासकीय ओळखपत्र निवडा.`);
         if (!m.idf.trim()) return L(`Please upload Government ID PDF for ${label}.`, `कृपया ${label} चे शासकीय ओळखपत्र PDF अपलोड करा.`);
+        if (!m.li.trim()) return L(`Please enter LinkedIn profile for ${label}.`, `कृपया ${label} चा LinkedIn प्रोफाइल भरा.`);
+        if (!/^https?:\/\/.+\..+/i.test(m.li.trim())) {
+          return L(`Please enter a valid LinkedIn URL (starting with https://) for ${label}.`, `कृपया ${label} साठी वैध LinkedIn URL भरा.`);
+        }
       }
     } else if (step === 3) {
       if (uploadingField === 'deck' || uploadingField === 'video') {
@@ -616,6 +724,11 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
         apps: [newApp, ...prev.apps],
       }));
       logAudit('Team registered', `${ref} · ${newApp.team}`, newApp.members[0]?.name || newApp.team);
+      try {
+        sessionStorage.removeItem(draftKey);
+      } catch {
+        // ignore
+      }
       setRSubmittedRef(ref);
     } finally {
       setRSubmitting(false);
@@ -934,9 +1047,10 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                           </select>
                         </div>
                         <div className="fld">
-                          <label>{L('City / Town / Village', 'शहर / गाव')}</label>
+                          <label>{L('City / Town / Village', 'शहर / गाव')} <span className="req">*</span></label>
                           <input
                             type="text"
+                            required
                             value={rCity}
                             placeholder={L('Enter city, town or village', 'शहर किंवा गाव टाका')}
                             onChange={(e) => setRCity(e.target.value)}
@@ -1020,8 +1134,8 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                                 </div>
                               </div>
                               <div className="fld">
-                                <label>LinkedIn profile</label>
-                                <input type="url" placeholder="https://linkedin.com/in/..." value={m.li} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], li: e.target.value }; setRMembers(n); }} />
+                                <label>LinkedIn profile <span className="req">*</span></label>
+                                <input type="url" required placeholder="https://linkedin.com/in/..." value={m.li} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], li: e.target.value }; setRMembers(n); }} />
                               </div>
                               <div className="fld">
                                 <label>Government ID type <span className="req">*</span></label>
@@ -1444,7 +1558,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                                 <div className="decl-hint">
                                   <Ic name="info" size={15} />
                                   <span>You can tick this after confirming at the end of the Participant Guide.</span>
-                                  <Link to="/hackathons/biodegradable-packaging/guide">Open the guide</Link>
+                                  <Link to="/hackathons/biodegradable-packaging/guide?from=review">Open the guide</Link>
                                 </div>
                               )}
                             </div>
