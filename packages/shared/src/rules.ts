@@ -131,12 +131,21 @@ export function fmtDur(s = 0): string {
   return `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 }
 
+export function teamSizeRange(hackId: string, category?: string): [number, number] {
+  const [baseLo, hi] = TEAM_SIZE[hackId] || [2, 4];
+  if (category === 'Open category') {
+    return [1, hi];
+  }
+  return [baseLo, hi];
+}
+
 export function autoChecks(a: ApplicationRecord): Array<[string, boolean, string]> {
-  const [lo, hi] = TEAM_SIZE[a.hack] || [1, 5];
+  const [lo, hi] = teamSizeRange(a.hack, a.cat);
   const m = a.members || [];
+  const lead = m.find((x) => x.lead) || m[0];
   return [
     ['Team size within the rules', m.length >= lo && m.length <= hi, `${m.length} member${m.length > 1 ? 's' : ''} · rule ${lo}–${hi}`],
-    ['Government ID for every member', m.every((x) => !!x.idf), `${m.filter((x) => x.idf).length} of ${m.length}`],
+    ['Government ID for Team Lead', !!lead?.idf, lead?.idf ? 'Uploaded' : 'Missing'],
     ['Address proof wherever PAN is used', m.every((x) => x.idt !== 'pan' || !!x.addr), m.some((x) => x.idt === 'pan') ? 'PAN used' : 'Not applicable'],
     ['Team located in Maharashtra', a.state === 'Maharashtra', a.state],
     ['Solution deck and video (up to 5 min) uploaded', !!(a.deck?.name && a.video?.name) && !(a.video?.sec && a.video.sec > 300), a.video?.sec ? `video ${fmtDur(a.video.sec)}` : '—'],

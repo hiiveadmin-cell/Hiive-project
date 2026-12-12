@@ -83,20 +83,30 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
       ? (initialDraft.rAnswers as string[])
       : ['', '', '', '', '', '']
   );
-  const [rMembers, setRMembers] = useState<TeamMember[]>(() =>
-    Array.isArray(initialDraft?.rMembers) && initialDraft.rMembers.length
-      ? (initialDraft.rMembers as TeamMember[])
-      : [
-          {
-            name: '', email: '', mobile: '', org: '', role: '', lead: true,
-            cv: '', cvt: '', li: '', idt: 'aadhaar', idf: '', addr: '',
-          },
-          {
-            name: '', email: '', mobile: '', org: '', role: '', lead: false,
-            cv: '', cvt: '', li: '', idt: 'aadhaar', idf: '', addr: '',
-          },
-        ]
-  );
+  const [rMembers, setRMembers] = useState<TeamMember[]>(() => {
+    const initialCat = String(initialDraft?.rCat || 'Startup');
+    const minInit = initialCat === 'Open category' ? 1 : 2;
+    const base: TeamMember[] =
+      Array.isArray(initialDraft?.rMembers) && initialDraft.rMembers.length
+        ? (initialDraft.rMembers as TeamMember[]).slice(0, 4).map((m, i) => ({ ...m, lead: i === 0 }))
+        : [
+            {
+              name: '', email: '', mobile: '', org: '', role: '', lead: true,
+              cv: '', cvt: '', li: '', idt: 'aadhaar', idf: '', addr: '',
+            },
+            {
+              name: '', email: '', mobile: '', org: '', role: '', lead: false,
+              cv: '', cvt: '', li: '', idt: '', idf: '', addr: '',
+            },
+          ];
+    while (base.length < minInit) {
+      base.push({
+        name: '', email: '', mobile: '', org: '', role: '', lead: false,
+        cv: '', cvt: '', li: '', idt: '', idf: '', addr: '',
+      });
+    }
+    return base;
+  });
   const [rPw, setRPw] = useState<PreviousWorkItem[]>(() =>
     Array.isArray(initialDraft?.rPw) ? (initialDraft.rPw as PreviousWorkItem[]) : []
   );
@@ -467,8 +477,14 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
     }
   };
 
-  const handleParticipantCountChange = (count: number) => {
-    const clamped = Math.min(4, Math.max(1, count));
+  const isOpenCategory = rCat === 'Open category';
+  const minTeamSize = isOpenCategory ? 1 : 2;
+  const maxTeamSize = 4;
+  const teamSizeOptions = isOpenCategory ? [1, 2, 3, 4] : [2, 3, 4];
+
+  const handleParticipantCountChange = (count: number, categoryOverride?: string) => {
+    const minAllowed = (categoryOverride ?? rCat) === 'Open category' ? 1 : 2;
+    const clamped = Math.min(4, Math.max(minAllowed, count));
     setRError('');
     setRMembers((prev) => {
       if (clamped <= prev.length) {
@@ -486,7 +502,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
           cv: '',
           cvt: '',
           li: '',
-          idt: 'aadhaar',
+          idt: '',
           idf: '',
           addr: '',
         });
@@ -495,11 +511,21 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
     });
   };
 
+  const handleCategoryChange = (nextCat: string) => {
+    setRCat(nextCat);
+    setRError('');
+    if (nextCat !== 'Open category' && rMembers.length < 2) {
+      handleParticipantCountChange(2, nextCat);
+    }
+  };
+
   const validateRegStep = (step: number): string | null => {
     if (step === 1) {
       if (!rTeam.trim()) return L('Please enter Team name.', 'कृपया संघाचे नाव भरा.');
-      if (rMembers.length < 1 || rMembers.length > 4) {
-        return L('Please select Team size (1–4).', 'कृपया संघाचा आकार (१–४) निवडा.');
+      if (rMembers.length < minTeamSize || rMembers.length > maxTeamSize) {
+        return isOpenCategory
+          ? L('Please select Team size (1–4).', 'कृपया संघाचा आकार (१–४) निवडा.')
+          : L('Please select Team size (2–4) for this category.', 'कृपया या गटासाठी संघाचा आकार (२–४) निवडा.');
       }
       if (!rCat.trim()) return L('Please select Category.', 'कृपया गट निवडा.');
       if (!rState) return L('Please select State / Union Territory.', 'कृपया राज्य / केंद्रशासित प्रदेश निवडा.');
@@ -530,16 +556,27 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
           if (!m.org.trim()) {
             return L('Please enter Institution / organisation for Team Lead.', 'कृपया संघ प्रमुखाची संस्था भरा.');
           }
-        }
-        if (!m.idt.trim()) return L(`Please select Government ID type for ${label}.`, `कृपया ${label} चे शासकीय ओळखपत्र निवडा.`);
-        if (!m.idf.trim()) {
-          return L(
-            `Please upload Government ID (PDF, JPG, JPEG, or PNG) for ${label}.`,
-            `कृपया ${label} चे शासकीय ओळखपत्र (PDF, JPG, JPEG किंवा PNG) अपलोड करा.`
-          );
-        }
-        if (!m.li.trim()) return L(`Please enter LinkedIn profile for ${label}.`, `कृपया ${label} चा LinkedIn प्रोफाइल भरा.`);
-        if (!/^https?:\/\/.+\..+/i.test(m.li.trim())) {
+          if (!m.role.trim()) {
+            return L('Please enter Course / designation for Team Lead.', 'कृपया संघ प्रमुखाचा अभ्यासक्रम / पदनाम भरा.');
+          }
+          if (!m.cvt.trim()) {
+            return L('Please select Document type for Team Lead.', 'कृपया संघ प्रमुखाच्या कागदपत्राचा प्रकार निवडा.');
+          }
+          if (!m.cv.trim()) {
+            return L('Please upload Previous work document for Team Lead.', 'कृपया संघ प्रमुखाचे मागील कामाचे दस्तऐवज अपलोड करा.');
+          }
+          if (!m.li.trim()) return L('Please enter LinkedIn profile for Team Lead.', 'कृपया संघ प्रमुखाचा LinkedIn प्रोफाइल भरा.');
+          if (!/^https?:\/\/.+\..+/i.test(m.li.trim())) {
+            return L('Please enter a valid LinkedIn URL (starting with https://) for Team Lead.', 'कृपया संघ प्रमुखासाठी वैध LinkedIn URL भरा.');
+          }
+          if (!m.idt.trim()) return L('Please select Government ID type for Team Lead.', 'कृपया संघ प्रमुखाचे शासकीय ओळखपत्र निवडा.');
+          if (!m.idf.trim()) {
+            return L(
+              'Please upload Government ID (PDF, JPG, JPEG, or PNG) for Team Lead.',
+              'कृपया संघ प्रमुखाचे शासकीय ओळखपत्र (PDF, JPG, JPEG किंवा PNG) अपलोड करा.'
+            );
+          }
+        } else if (m.li.trim() && !/^https?:\/\/.+\..+/i.test(m.li.trim())) {
           return L(`Please enter a valid LinkedIn URL (starting with https://) for ${label}.`, `कृपया ${label} साठी वैध LinkedIn URL भरा.`);
         }
       }
@@ -1019,14 +1056,14 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                             value={rMembers.length}
                             onChange={(e) => handleParticipantCountChange(Number(e.target.value))}
                           >
-                            {[1, 2, 3, 4].map((n) => (
+                            {teamSizeOptions.map((n) => (
                               <option key={n} value={n}>{n}</option>
                             ))}
                           </select>
                         </div>
                         <div className="fld">
                           <label>{L('Category', 'गट')} <span className="req">*</span></label>
-                          <select value={rCat} onChange={(e) => setRCat(e.target.value)}>
+                          <select value={rCat} onChange={(e) => handleCategoryChange(e.target.value)}>
                             <option>Startup</option>
                             <option>Academic institution / nodal centre</option>
                             <option>Researcher / Scientist</option>
@@ -1093,7 +1130,10 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                     {rStep === 2 && (
                       <div>
                         <p className="muted">
-                          {L('Fill details and government ID proof for all selected team members.', 'निवडलेल्या सर्व संघ सदस्यांची माहिती व शासकीय ओळखपत्र भरा.')}
+                          {L(
+                            'Fill all required details and government ID proof for the Team Lead. Only Name and Email are mandatory for other team members.',
+                            'संघ प्रमुखाची सर्व अनिवार्य माहिती व शासकीय ओळखपत्र भरा. इतर सदस्यांसाठी फक्त नाव आणि ईमेल अनिवार्य आहे.'
+                          )}
                         </p>
                         {rMembers.map((m, idx) => (
                           <div key={idx} className="member">
@@ -1134,13 +1174,13 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                               </div>
                               {idx === 0 && (
                                 <div className="fld">
-                                  <label>Course / designation</label>
-                                  <input value={m.role} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], role: e.target.value }; setRMembers(n); }} />
+                                  <label>Course / designation <span className="req">*</span></label>
+                                  <input required value={m.role} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], role: e.target.value }; setRMembers(n); }} />
                                 </div>
                               )}
                               <div className="fld">
-                                <label>Document type</label>
-                                <select value={m.cvt} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], cvt: e.target.value }; setRMembers(n); }}>
+                                <label>Document type {idx === 0 && <span className="req">*</span>}</label>
+                                <select required={idx === 0} value={m.cvt} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], cvt: e.target.value }; setRMembers(n); }}>
                                   <option value="">Select document type</option>
                                   {PREV_TYPES.map(([k, en, mr]) => (
                                     <option key={k} value={k}>{lang === 'mr' ? mr : en}</option>
@@ -1148,7 +1188,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                                 </select>
                               </div>
                               <div className="fld">
-                                <label>Previous work document</label>
+                                <label>Previous work document {idx === 0 && <span className="req">*</span>}</label>
                                 <div className="file-picker">
                                   <span className="file-btn">Choose file</span>
                                   <span className={`file-name${m.cv ? '' : ' empty'}`}>
@@ -1168,17 +1208,18 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                                 </div>
                               </div>
                               <div className="fld">
-                                <label>LinkedIn profile <span className="req">*</span></label>
-                                <input type="url" required placeholder="https://linkedin.com/in/..." value={m.li} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], li: e.target.value }; setRMembers(n); }} />
+                                <label>LinkedIn profile {idx === 0 && <span className="req">*</span>}</label>
+                                <input type="url" required={idx === 0} placeholder="https://linkedin.com/in/..." value={m.li} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], li: e.target.value }; setRMembers(n); }} />
                               </div>
                               <div className="fld">
-                                <label>Government ID type <span className="req">*</span></label>
-                                <select value={m.idt} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], idt: e.target.value }; setRMembers(n); }}>
+                                <label>Government ID type {idx === 0 && <span className="req">*</span>}</label>
+                                <select required={idx === 0} value={m.idt} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], idt: e.target.value }; setRMembers(n); }}>
+                                  {idx > 0 && <option value="">Select ID type</option>}
                                   {ID_TYPES.map(([k, en, mr]) => <option key={k} value={k}>{lang === 'mr' ? mr : en}</option>)}
                                 </select>
                               </div>
                               <div className="fld">
-                                <label>Government ID (PDF, JPG, JPEG, PNG ≤ 10 MB) <span className="req">*</span></label>
+                                <label>Government ID (PDF, JPG, JPEG, PNG ≤ 10 MB) {idx === 0 && <span className="req">*</span>}</label>
                                 <div className="file-picker">
                                   <span className="file-btn">Choose file</span>
                                   <span className={`file-name${m.idf ? '' : ' empty'}`}>
@@ -1659,7 +1700,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                   <h3><Ic name="check" size={18} /> {L('Eligibility', 'पात्रता')}</h3>
                   <ul className="ticks">
                     <li><Ic name="check" size={16} /><span>Students, researchers, startups, MSMEs and institutions — plus an Open category</span></li>
-                    <li><Ic name="check" size={16} /><span>Teams of {minM} to {maxM} members</span></li>
+                    <li><Ic name="check" size={16} /><span>Teams of {minM} to {maxM} members (1 to {maxM} for Open category)</span></li>
                     <li><Ic name="check" size={16} /><span>Specific criteria are listed per hackathon</span></li>
                   </ul>
                 </div>

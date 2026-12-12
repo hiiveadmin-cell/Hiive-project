@@ -80,6 +80,13 @@ publicRouter.post('/registrations', publicWriteLimiter, async (req, res) => {
   }
 
   const d = parsed.data;
+  const minMembers = d.cat === 'Open category' ? 1 : 2;
+  if (d.members.length < minMembers || d.members.length > 4) {
+    res.status(400).json({
+      error: `Team size for ${d.cat} must be between ${minMembers} and 4 members.`,
+    });
+    return;
+  }
   const prefix = d.hack === 'biodegradable-packaging' ? 'LG' : 'RH';
   const ref = `HIV-HK-${prefix}-${String(Math.floor(1000 + Math.random() * 9000))}`;
   const submitted = new Date().toISOString();

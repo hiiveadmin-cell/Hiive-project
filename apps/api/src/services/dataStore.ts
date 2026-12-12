@@ -144,7 +144,7 @@ class DataStore {
           prev_doc_type: m.cvt || '',
           prev_doc_path: m.cv || '',
           linkedin_url: m.li || '',
-          id_type: m.idt || 'aadhaar',
+          id_type: m.idt || '',
           id_file_path: m.idf || '',
           address_proof_path: m.addr || '',
           member_order: idx + 1,
@@ -197,7 +197,7 @@ class DataStore {
             cv: String(m.prev_doc_path || ''),
             cvt: String(m.prev_doc_type || 'resume'),
             li: String(m.linkedin_url || ''),
-            idt: String(m.id_type || 'aadhaar'),
+            idt: String(m.id_type || ''),
             idf: String(m.id_file_path || ''),
             addr: String(m.address_proof_path || ''),
           }));
