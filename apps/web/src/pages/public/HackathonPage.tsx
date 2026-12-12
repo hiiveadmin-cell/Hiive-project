@@ -38,8 +38,9 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
   const { lang, L, adm, updateAdm, logAudit, user } = useApp();
   const nav = useNavigate();
 
-  const hackId = id && HACKS.some((h) => h.id === id) ? id : HACKS[0].id;
-  const hack = HACKS.find((h) => h.id === hackId) || HACKS[0];
+  const visibleHacks = HACKS.filter((h) => h.id === 'biodegradable-packaging');
+  const hackId = id && visibleHacks.some((h) => h.id === id) ? id : visibleHacks[0].id;
+  const hack = visibleHacks.find((h) => h.id === hackId) || visibleHacks[0];
   const ht = lang === 'mr' ? hack.mr : hack.en;
   const D = DOM[hack.dom];
   const activeTab: TabMode =
@@ -365,12 +366,25 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
   const handleMemberIdUpload = async (idx: number, file: File | undefined) => {
     if (!file) return;
     setRError('');
-    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-      setRError(L(`Member #${idx + 1} ID proof must be a PDF file.`, `सदस्य #${idx + 1} चे ओळखपत्र PDF स्वरूपात असावे.`));
+    const extOk = /\.(pdf|jpe?g|png)$/i.test(file.name);
+    const mime = file.type.toLowerCase();
+    const mimeOk = !mime || ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'].includes(mime);
+    if (!extOk || !mimeOk) {
+      setRError(
+        L(
+          `Member #${idx + 1} Government ID must be a PDF, JPG, JPEG, or PNG file.`,
+          `सदस्य #${idx + 1} चे शासकीय ओळखपत्र PDF, JPG, JPEG किंवा PNG स्वरूपात असावे.`
+        )
+      );
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
-      setRError(L(`Member #${idx + 1} ID PDF must be 10 MB or less.`, `सदस्य #${idx + 1} चे ओळखपत्र PDF १० MB पेक्षा कमी असावे.`));
+      setRError(
+        L(
+          `Member #${idx + 1} Government ID must be 10 MB or less.`,
+          `सदस्य #${idx + 1} चे शासकीय ओळखपत्र १० MB पेक्षा कमी असावे.`
+        )
+      );
       return;
     }
     const key = `id-${idx}`;
@@ -379,7 +393,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
       const meta = await uploadSubmissionFile(file, 'ids');
       setRMembers((prev) => prev.map((m, i) => (i === idx ? { ...m, idf: meta.storagePath } : m)));
     } catch (err) {
-      setRError(err instanceof Error ? err.message : 'Failed to upload ID PDF.');
+      setRError(err instanceof Error ? err.message : 'Failed to upload Government ID.');
     } finally {
       setUploadingField((cur) => (cur === key ? '' : cur));
     }
@@ -506,16 +520,24 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
           return L(`Please enter a valid Email for ${label}.`, `कृपया ${label} चा वैध ईमेल भरा.`);
         }
         if (i === 0) {
-          const digits = m.mobile.replace(/[\s+-]/g, '');
-          if (!/^\d{10,13}$/.test(digits)) {
-            return L('Please enter a valid Mobile number for Team Lead.', 'कृपया संघ प्रमुखाचा वैध मोबाईल क्रमांक भरा.');
+          const cleanMobile = m.mobile.trim();
+          if (!/^\d{10}$/.test(cleanMobile)) {
+            return L(
+              'Please enter a valid 10-digit Mobile number for Team Lead.',
+              'कृपया संघ प्रमुखाचा वैध १०-अंकी मोबाईल क्रमांक भरा.'
+            );
           }
           if (!m.org.trim()) {
             return L('Please enter Institution / organisation for Team Lead.', 'कृपया संघ प्रमुखाची संस्था भरा.');
           }
         }
         if (!m.idt.trim()) return L(`Please select Government ID type for ${label}.`, `कृपया ${label} चे शासकीय ओळखपत्र निवडा.`);
-        if (!m.idf.trim()) return L(`Please upload Government ID PDF for ${label}.`, `कृपया ${label} चे शासकीय ओळखपत्र PDF अपलोड करा.`);
+        if (!m.idf.trim()) {
+          return L(
+            `Please upload Government ID (PDF, JPG, JPEG, or PNG) for ${label}.`,
+            `कृपया ${label} चे शासकीय ओळखपत्र (PDF, JPG, JPEG किंवा PNG) अपलोड करा.`
+          );
+        }
         if (!m.li.trim()) return L(`Please enter LinkedIn profile for ${label}.`, `कृपया ${label} चा LinkedIn प्रोफाइल भरा.`);
         if (!/^https?:\/\/.+\..+/i.test(m.li.trim())) {
           return L(`Please enter a valid LinkedIn URL (starting with https://) for ${label}.`, `कृपया ${label} साठी वैध LinkedIn URL भरा.`);
@@ -579,8 +601,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
       if (!mSal.trim()) return 'Please select a Salutation.';
       if (!mName.trim()) return 'Please enter your Full Name.';
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mEmail.trim())) return 'Please enter a valid Email address.';
-      const digits = mMobile.replace(/[\s+-]/g, '');
-      if (!/^\d{10,13}$/.test(digits)) return 'Please enter a valid Mobile number.';
+      if (!/^\d{10}$/.test(mMobile.trim())) return 'Please enter a valid 10-digit Mobile number.';
       if (!mCity.trim()) return 'Please enter your City.';
       if (!mQual.trim()) return 'Please select your Highest Qualification.';
     } else if (step === 2) {
@@ -981,7 +1002,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                               nav(`/hackathons/${e.target.value}/register`);
                             }}
                           >
-                            {HACKS.map((h) => (
+                            {visibleHacks.map((h) => (
                               <option key={h.id} value={h.id}>
                                 {lang === 'mr' ? h.mr.n : h.en.n}
                               </option>
@@ -1091,7 +1112,20 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                               {idx === 0 && (
                                 <div className="fld">
                                   <label>Mobile number <span className="req">*</span></label>
-                                  <input required value={m.mobile} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], mobile: e.target.value }; setRMembers(n); }} />
+                                  <input
+                                    type="tel"
+                                    inputMode="numeric"
+                                    maxLength={10}
+                                    pattern="[0-9]{10}"
+                                    placeholder="10-digit mobile number"
+                                    required
+                                    value={m.mobile}
+                                    onChange={(e) => {
+                                      const n = [...rMembers];
+                                      n[idx] = { ...n[idx], mobile: e.target.value.replace(/\D/g, '').slice(0, 10) };
+                                      setRMembers(n);
+                                    }}
+                                  />
                                 </div>
                               )}
                               <div className="fld">
@@ -1144,19 +1178,19 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                                 </select>
                               </div>
                               <div className="fld">
-                                <label>Government ID (PDF ≤ 10 MB) <span className="req">*</span></label>
+                                <label>Government ID (PDF, JPG, JPEG, PNG ≤ 10 MB) <span className="req">*</span></label>
                                 <div className="file-picker">
                                   <span className="file-btn">Choose file</span>
                                   <span className={`file-name${m.idf ? '' : ' empty'}`}>
                                     {uploadingField === `id-${idx}`
-                                      ? 'Uploading PDF...'
+                                      ? 'Uploading...'
                                       : m.idf
                                         ? displayFileName(m.idf)
                                         : 'No file chosen'}
                                   </span>
                                   <input
                                     type="file"
-                                    accept=".pdf,application/pdf"
+                                    accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
                                     onChange={(e) => {
                                       void handleMemberIdUpload(idx, e.target.files?.[0]);
                                     }}
@@ -1678,7 +1712,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                       <div className="fld"><label>Salutation <span className="req">*</span></label><select required value={mSal} onChange={(e) => setMSal(e.target.value)}><option>Dr.</option><option>Prof.</option><option>Mr.</option><option>Ms.</option></select></div>
                       <div className="fld"><label>Full Name <span className="req">*</span></label><input required value={mName} onChange={(e) => setMName(e.target.value)} /></div>
                       <div className="fld"><label>Email <span className="req">*</span></label><input type="email" required value={mEmail} onChange={(e) => setMEmail(e.target.value)} /></div>
-                      <div className="fld"><label>Mobile <span className="req">*</span></label><input required value={mMobile} onChange={(e) => setMMobile(e.target.value)} /></div>
+                      <div className="fld"><label>Mobile <span className="req">*</span></label><input type="tel" inputMode="numeric" maxLength={10} pattern="[0-9]{10}" placeholder="10-digit mobile number" required value={mMobile} onChange={(e) => setMMobile(e.target.value.replace(/\D/g, '').slice(0, 10))} /></div>
                       <div className="fld"><label>City <span className="req">*</span></label><input required value={mCity} onChange={(e) => setMCity(e.target.value)} /></div>
                       <div className="fld"><label>Highest Qualification <span className="req">*</span></label><select required value={mQual} onChange={(e) => setMQual(e.target.value)}>{MN_QUAL.map(([k, en]) => <option key={k} value={en}>{en}</option>)}</select></div>
                     </div>

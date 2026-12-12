@@ -9,7 +9,7 @@ export function DomainPage() {
   const { lang, L } = useApp();
   const d = DOM[key] || DOM.ai;
   const txt = lang === 'mr' ? d.mr : d.en;
-  const domHacks = HACKS.filter((h) => h.dom === key);
+  const domHacks = HACKS.filter((h) => h.id === 'biodegradable-packaging' && h.dom === key);
 
   return (
     <PageTransition keyId={`dom-${key}`}>

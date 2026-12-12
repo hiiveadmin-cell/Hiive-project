@@ -8,12 +8,8 @@ import { apiFetch, hasApiBackend, setApiToken } from '../../lib/api';
 import { supabase } from '../../lib/supabase';
 
 const SIGNUP_ROLES: Array<{ value: UserRole; label: string }> = [
-  { value: 'participant', label: 'Team Member / Participant' },
-  { value: 'admin', label: 'HiiVE Admin' },
-  { value: 'jury', label: 'Jury Member' },
+  { value: 'participant', label: 'Team Member' },
   { value: 'mentor', label: 'Mentor' },
-  { value: 'partner', label: 'Industry Partner' },
-  { value: 'superadmin', label: 'Super Admin' },
 ];
 
 export function AdminSignupPage() {

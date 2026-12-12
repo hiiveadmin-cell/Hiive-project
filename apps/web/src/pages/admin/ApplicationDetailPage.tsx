@@ -316,7 +316,7 @@ export function ApplicationDetailPage() {
                               className="btn btn-s btn-sm"
                               onClick={() => void openStoredFile(m.idf)}
                             >
-                              View ID PDF
+                              View ID
                             </button>
                           </>
                         )}
