@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { GUIDE_KEY, PG_CRIT, PG_PASS, evaluateGuideScore } from '@hiive/shared';
 import { useApp } from '../../context/AppContext';
 import { Ic } from '../../components/Icons';
@@ -25,20 +25,37 @@ const EXAMPLES: Array<{ name: string; vals: number[]; why: string }> = [
 
 export function ParticipantGuidePage() {
   const { lang, L } = useApp();
+  const nav = useNavigate();
   const [sp] = useSearchParams();
   const fromReview = sp.get('from') === 'review';
   const registerTarget = fromReview
     ? '/hackathons/biodegradable-packaging/register?step=5'
     : '/hackathons/biodegradable-packaging/register';
   const [vals, setVals] = useState<number[]>([19, 15, 11, 11, 10, 8]);
-  const [ack, setAck] = useState(() => localStorage.getItem('hiive-ack-biodegradable-packaging') === '1');
+  const [ack, setAck] = useState(() => sessionStorage.getItem('hiive-ack-biodegradable-packaging') === '1');
+  const [ackErr, setAckErr] = useState('');
   const [showAllSec, setShowAllSec] = useState(true);
 
   const res = evaluateGuideScore(vals);
 
   const handleAck = (checked: boolean) => {
     setAck(checked);
-    localStorage.setItem('hiive-ack-biodegradable-packaging', checked ? '1' : '0');
+    if (checked) setAckErr('');
+    sessionStorage.setItem('hiive-ack-biodegradable-packaging', checked ? '1' : '0');
+  };
+
+  const handleProceed = () => {
+    if (!ack) {
+      setAckErr(
+        L(
+          'Please tick the confirmation checkbox above before proceeding to team registration.',
+          'कृपया संघ नोंदणीकडे जाण्यापूर्वी वरील पुष्टी चेकबॉक्सवर टिक करा.'
+        )
+      );
+      return;
+    }
+    sessionStorage.setItem('hiive-ack-biodegradable-packaging', '1');
+    nav(registerTarget);
   };
 
   return (
@@ -122,13 +139,19 @@ export function ParticipantGuidePage() {
                     )}
                   </span>
                 </label>
+                {ackErr && (
+                  <p className="err-txt" style={{ marginTop: 8, marginBottom: 0, color: '#b42318', fontSize: '0.88rem' }}>
+                    {ackErr}
+                  </p>
+                )}
                 <div className="hcard-act" style={{ marginTop: 12 }}>
-                  <Link
-                    to={registerTarget}
+                  <button
+                    type="button"
+                    onClick={handleProceed}
                     className={`btn btn-p btn-sm${ack ? '' : ' muted-btn'}`}
                   >
                     {L('Proceed to Team Registration', 'संघ नोंदणीकडे जा')} <Ic name="arrow" size={14} />
-                  </Link>
+                  </button>
                 </div>
               </div>
             </div>

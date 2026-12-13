@@ -59,7 +59,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
   const initialDraft = useMemo(loadDraft, [draftKey]);
 
   const [guideAck, setGuideAck] = useState(() =>
-    hackId !== 'biodegradable-packaging' || localStorage.getItem('hiive-ack-biodegradable-packaging') === '1'
+    hackId !== 'biodegradable-packaging' || sessionStorage.getItem('hiive-ack-biodegradable-packaging') === '1'
   );
   const [demoOn, setDemoOn] = useState(false);
 
@@ -123,7 +123,11 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
   const [rProd, setRProd] = useState(() => String(initialDraft?.rProd || 'No'));
   const [rProdDet, setRProdDet] = useState(() => String(initialDraft?.rProdDet || ''));
   const [rCitizen, setRCitizen] = useState(() => Boolean(initialDraft?.rCitizen));
-  const [rGuideChecked, setRGuideChecked] = useState(() => Boolean(initialDraft?.rGuideChecked));
+  const [rGuideChecked, setRGuideChecked] = useState(
+    () =>
+      Boolean(initialDraft?.rGuideChecked) ||
+      (requestedStep === 5 && sessionStorage.getItem('hiive-ack-biodegradable-packaging') === '1')
+  );
   const [rInfoChecked, setRInfoChecked] = useState(() => Boolean(initialDraft?.rInfoChecked));
   const [rSubmittedRef, setRSubmittedRef] = useState('');
   const [rError, setRError] = useState('');
@@ -215,8 +219,11 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
     const syncGuide = () => {
       const ack =
         hackId !== 'biodegradable-packaging' ||
-        localStorage.getItem('hiive-ack-biodegradable-packaging') === '1';
+        sessionStorage.getItem('hiive-ack-biodegradable-packaging') === '1';
       setGuideAck(ack);
+      if (ack && requestedStep === 5) {
+        setRGuideChecked(true);
+      }
     };
     syncGuide();
     window.addEventListener('focus', syncGuide);
@@ -256,8 +263,6 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
     const next = !demoOn;
     setDemoOn(next);
     if (next) {
-      setGuideAck(true);
-      localStorage.setItem('hiive-ack-biodegradable-packaging', '1');
       setRTeam('Sahyadri BioWrap');
       setRTitle(
         hackId === 'biodegradable-packaging'
@@ -327,9 +332,9 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
       setRVideoMb(28);
       setRVideoSec(185);
       setRVideoPath('');
-      setRCitizen(true);
-      setRGuideChecked(true);
-      setRInfoChecked(true);
+      setRCitizen(false);
+      setRGuideChecked(false);
+      setRInfoChecked(false);
     } else {
       setRTeam('');
       setRTitle('');
@@ -1622,18 +1627,31 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                                 <input
                                   type="checkbox"
                                   disabled={!guideAck}
-                                  checked={rGuideChecked}
+                                  checked={guideAck ? rGuideChecked : false}
                                   onChange={(e) => setRGuideChecked(e.target.checked)}
                                 />
                                 <span>
-                                  I have read and understood the Participant Guide (version of 3 November 2026). <span className="req">*</span>
+                                  I have read and understood the{' '}
+                                  <Link
+                                    to="/hackathons/biodegradable-packaging/guide?from=review"
+                                    onClick={(e) => e.stopPropagation()}
+                                    style={{ textDecoration: 'underline', fontWeight: 600 }}
+                                  >
+                                    Participant Guide
+                                  </Link>{' '}
+                                  (version of 3 November 2026). <span className="req">*</span>
                                 </span>
                               </label>
                               {!guideAck && (
                                 <div className="decl-hint">
                                   <Ic name="info" size={15} />
-                                  <span>You can tick this after confirming at the end of the Participant Guide.</span>
-                                  <Link to="/hackathons/biodegradable-packaging/guide?from=review">Open the guide</Link>
+                                  <span>
+                                    Please open the{' '}
+                                    <Link to="/hackathons/biodegradable-packaging/guide?from=review">
+                                      Participant Guide
+                                    </Link>
+                                    , tick the confirmation at the bottom, and click &ldquo;Proceed to Team Registration&rdquo; to enable this checkbox.
+                                  </span>
                                 </div>
                               )}
                             </div>
