@@ -61,6 +61,9 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
   const [guideAck, setGuideAck] = useState(() =>
     hackId !== 'biodegradable-packaging' || sessionStorage.getItem('hiive-ack-biodegradable-packaging') === '1'
   );
+  const [rulebookAck, setRulebookAck] = useState(() =>
+    hackId !== 'biodegradable-packaging' || sessionStorage.getItem('hiive-rulebook-biodegradable-packaging') === '1'
+  );
   const [demoOn, setDemoOn] = useState(false);
 
   const [rStep, setRStep] = useState(() =>
@@ -128,6 +131,11 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
       Boolean(initialDraft?.rGuideChecked) ||
       (requestedStep === 5 && sessionStorage.getItem('hiive-ack-biodegradable-packaging') === '1')
   );
+  const [rRulebookChecked, setRRulebookChecked] = useState(
+    () =>
+      Boolean(initialDraft?.rRulebookChecked) ||
+      (requestedStep === 5 && sessionStorage.getItem('hiive-rulebook-biodegradable-packaging') === '1')
+  );
   const [rInfoChecked, setRInfoChecked] = useState(() => Boolean(initialDraft?.rInfoChecked));
   const [rSubmittedRef, setRSubmittedRef] = useState('');
   const [rError, setRError] = useState('');
@@ -177,6 +185,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
           rProdDet,
           rCitizen,
           rGuideChecked,
+          rRulebookChecked,
           rInfoChecked,
         })
       );
@@ -212,6 +221,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
     rProdDet,
     rCitizen,
     rGuideChecked,
+    rRulebookChecked,
     rInfoChecked,
   ]);
 
@@ -220,9 +230,16 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
       const ack =
         hackId !== 'biodegradable-packaging' ||
         sessionStorage.getItem('hiive-ack-biodegradable-packaging') === '1';
+      const rbAck =
+        hackId !== 'biodegradable-packaging' ||
+        sessionStorage.getItem('hiive-rulebook-biodegradable-packaging') === '1';
       setGuideAck(ack);
+      setRulebookAck(rbAck);
       if (ack && requestedStep === 5) {
         setRGuideChecked(true);
+      }
+      if (rbAck && requestedStep === 5) {
+        setRRulebookChecked(true);
       }
     };
     syncGuide();
@@ -334,6 +351,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
       setRVideoPath('');
       setRCitizen(false);
       setRGuideChecked(false);
+      setRRulebookChecked(false);
       setRInfoChecked(false);
     } else {
       setRTeam('');
@@ -349,6 +367,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
       setRVideoPath('');
       setRCitizen(false);
       setRGuideChecked(false);
+      setRRulebookChecked(false);
       setRInfoChecked(false);
     }
   };
@@ -613,6 +632,9 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
       if (hackId === 'biodegradable-packaging' && !rGuideChecked) {
         return L('Please read and confirm the Participant Guide first.', 'कृपया प्रथम सहभागी मार्गदर्शक वाचून पुष्टी करा.');
       }
+      if (hackId === 'biodegradable-packaging' && !rRulebookChecked) {
+        return L('Please read and mark the Rule Book as read first.', 'कृपया प्रथम नियमपुस्तिका वाचून पूर्ण करा.');
+      }
       if (!rInfoChecked) {
         return L('Please confirm the information is correct and agree to be contacted.', 'कृपया माहिती अचूक असल्याची पुष्टी टिक करा.');
       }
@@ -736,7 +758,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
             pw: rPw,
             pwFiles: [],
             answers: rAnswers,
-            citizen: rCitizen && (hackId !== 'biodegradable-packaging' || rGuideChecked) && rInfoChecked,
+            citizen: rCitizen && (hackId !== 'biodegradable-packaging' || (rGuideChecked && rRulebookChecked)) && rInfoChecked,
           }),
         });
         if (!apiRes.ok) {
@@ -776,7 +798,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
         pw: rPw,
         pwFiles: [],
         answers: rAnswers,
-        citizen: rCitizen && (hackId !== 'biodegradable-packaging' || rGuideChecked) && rInfoChecked,
+        citizen: rCitizen && (hackId !== 'biodegradable-packaging' || (rGuideChecked && rRulebookChecked)) && rInfoChecked,
         mentors: [],
         status: 'submitted',
         screen: null,
@@ -1651,6 +1673,42 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                                       Participant Guide
                                     </Link>
                                     , tick the confirmation at the bottom, and click &ldquo;Proceed to Team Registration&rdquo; to enable this checkbox.
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {hackId === 'biodegradable-packaging' && (
+                            <div>
+                              <label className="chk">
+                                <input
+                                  type="checkbox"
+                                  disabled={!rulebookAck}
+                                  checked={rulebookAck ? rRulebookChecked : false}
+                                  onChange={(e) => setRRulebookChecked(e.target.checked)}
+                                />
+                                <span>
+                                  I have read and understood the{' '}
+                                  <Link
+                                    to="/hackathons/biodegradable-packaging/rulebook?from=review"
+                                    onClick={(e) => e.stopPropagation()}
+                                    style={{ textDecoration: 'underline', fontWeight: 600 }}
+                                  >
+                                    Rule Book
+                                  </Link>{' '}
+                                  <span className="req">*</span>
+                                </span>
+                              </label>
+                              {!rulebookAck && (
+                                <div className="decl-hint">
+                                  <Ic name="info" size={15} />
+                                  <span>
+                                    Please open the{' '}
+                                    <Link to="/hackathons/biodegradable-packaging/rulebook?from=review">
+                                      Rule Book
+                                    </Link>
+                                    , scroll to the bottom, and click &ldquo;Mark as Read&rdquo; to enable this checkbox.
                                   </span>
                                 </div>
                               )}

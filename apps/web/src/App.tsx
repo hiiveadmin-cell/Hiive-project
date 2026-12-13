@@ -11,6 +11,7 @@ import { EventsPage } from './pages/public/EventsPage';
 import { VisitPage } from './pages/public/VisitPage';
 import { GrievancePage } from './pages/public/GrievancePage';
 import { ParticipantGuidePage } from './pages/public/ParticipantGuidePage';
+import { RuleBookPage } from './pages/public/RuleBookPage';
 import { HackathonPage } from './pages/public/HackathonPage';
 import { AdminLoginPage } from './pages/admin/AdminLoginPage';
 import { AdminSignupPage } from './pages/admin/AdminSignupPage';
@@ -48,6 +49,7 @@ export function App() {
               <Route path="/hackathons" element={<WithPublic element={<HackathonPage />} />} />
               <Route path="/hackathons/results" element={<WithPublic element={<HackathonPage defaultTab="results" />} />} />
               <Route path="/hackathons/biodegradable-packaging/guide" element={<WithPublic element={<ParticipantGuidePage />} />} />
+              <Route path="/hackathons/biodegradable-packaging/rulebook" element={<WithPublic element={<RuleBookPage />} />} />
               <Route path="/hackathons/:id/:tab" element={<WithPublic element={<HackathonPage />} />} />
               <Route path="/hackathons/:id" element={<WithPublic element={<HackathonPage />} />} />
 
