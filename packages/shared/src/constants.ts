@@ -455,14 +455,34 @@ export const PARTNERS = [
     go: ['About Legrand', 'लेग्रँडविषयी'] as [string, string],
   },
   {
+    id: 'new-partner',
+    name: 'IHDL',
+    url: 'https://ihdl.org/',
+    role: null,
+    go: ['About IHDL', 'IHDL विषयी'] as [string, string],
+  },
+  {
     id: 'iicare',
     name: 'IICARE Foundation',
     url: 'https://www.iicare.org/',
     role: null,
     go: ['About IICARE Foundation', 'IICARE फाउंडेशनविषयी'] as [string, string],
   },
+  {
+    id: 'shivaji',
+    name: 'Shivaji University, Kolhapur',
+    url: 'https://www.unishivaji.ac.in/online_portal/',
+    role: null,
+    go: ['About Shivaji University', 'शिवाजी विद्यापीठाविषयी'] as [string, string],
+  },
+  {
+    id: 'dbatu',
+    name: 'Dr. Babasaheb Ambedkar Technological University',
+    url: 'https://dbatu.ac.in/',
+    role: null,
+    go: ['About DBATU', 'DBATU विषयी'] as [string, string],
+  },
 ];
-
 export const FAQ: Array<[string, string, string, string]> = [
   ['What is HiiVE?', 'HiiVE म्हणजे काय?', 'HiiVE brings its four pillars — Industry, Community, Government and Universities — together, and gives innovators the space and infrastructure to turn ideas into reality.', 'HiiVE उद्योग, समुदाय, शासन आणि विद्यापीठे या चार स्तंभांना एकत्र आणते आणि नवोन्मेषकांना कल्पना प्रत्यक्षात आणण्यासाठी जागा व पायाभूत सुविधा देतो.'],
   ['Who can participate?', 'कोण सहभागी होऊ शकते?', 'Individuals, students, researchers, scientists, startups, MSMEs and institutions working in AI, technology, agriculture, healthcare or education.', 'AI, तंत्रज्ञान, कृषी, आरोग्य किंवा शिक्षण क्षेत्रात काम करणाऱ्या व्यक्ती, विद्यार्थी, संशोधक, शास्त्रज्ञ, स्टार्टअप्स, MSMEs आणि संस्था.'],

@@ -4,6 +4,12 @@ import { useApp } from '../../context/AppContext';
 import { Ic } from '../../components/Icons';
 import { PageTransition } from '../../components/MotionPrimitives';
 
+const LOGOS: Record<string, string> = {
+  'new-partner': '/assets/logooo.jpeg',
+  shivaji: '/assets/logo4.jpeg',
+  dbatu: '/assets/logo5.jpeg',
+};
+
 export function PartnersPage() {
   const { lang, L } = useApp();
 
@@ -44,31 +50,41 @@ export function PartnersPage() {
               >
                 <div className="partner-logo">
                   {p.id === 'iicare' ? (
-                    <img src="/assets/iicare-logo.png" alt="IICARE Foundation" style={{ maxHeight: 130, width: 'auto' }} />
+                    <img
+                      src="/assets/iicare-logo.png"
+                      alt="IICARE Foundation"
+                      style={{ maxHeight: 110, width: 'auto', maxWidth: '100%', objectFit: 'contain' }}
+                    />
+                  ) : LOGOS[p.id] ? (
+                    <img
+                      src={LOGOS[p.id]}
+                      alt={p.name}
+                      style={{ maxHeight: 110, width: 'auto', maxWidth: '100%', objectFit: 'contain' }}
+                    />
                   ) : (
                     <div
-  style={{
-    width: '100%',
-    height: 150,
-    overflow: 'hidden',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-  }}
->
-  <img
-    src="/assets/logo.jpeg"
-    alt="Legrand"
-    style={{
-      width: '100%',
-      height: '100%',
-      objectFit: 'contain',
-      display: 'block',
-      transform: 'scale(2.4)',
-      mixBlendMode: 'multiply',
-    }}
-  />
-</div>
+                      style={{
+                        width: '100%',
+                        height: 110,
+                        overflow: 'hidden',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <img
+                        src="/assets/logo.jpeg"
+                        alt="Legrand"
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'contain',
+                          display: 'block',
+                          transform: 'scale(1.3)',
+                          mixBlendMode: 'multiply',
+                        }}
+                      />
+                    </div>
                   )}
                 </div>
                 <span className="partner-name">{p.name}</span>
