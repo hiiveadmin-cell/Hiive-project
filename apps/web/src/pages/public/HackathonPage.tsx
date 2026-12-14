@@ -951,11 +951,16 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                 <span className="dtag">
                   <Ic name={D.ic} size={14} /> {lang === 'mr' ? D.mr.n : D.en.n}
                 </span>
-                {hackId === 'biodegradable-packaging' && (
-                  <Link className="btn btn-line btn-sm" to="/hackathons/biodegradable-packaging/guide">
-                    <Ic name="shield" size={15} /> {L('Participant guide', 'सहभागी मार्गदर्शिका')}
-                  </Link>
-                )}
+              {hackId === 'biodegradable-packaging' && (
+  <>
+    <Link className="btn btn-line btn-sm" to="/hackathons/biodegradable-packaging/guide">
+      <Ic name="shield" size={15} /> {L('Participant guide', 'सहभागी मार्गदर्शिका')}
+    </Link>
+    <Link className="btn btn-line btn-sm" to="/hackathons/biodegradable-packaging/rulebook">
+      <Ic name="file" size={15} /> {L('Rule Book', 'नियमपुस्तिका')}
+    </Link>
+  </>
+)}
               </div>
             </div>
             <div className="meta">

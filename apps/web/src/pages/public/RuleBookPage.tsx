@@ -157,38 +157,40 @@ export function RuleBookPage() {
               <div ref={pagesHostRef} style={{ maxWidth: 900, margin: '0 auto' }} />
             </div>
 
-            <div
-              style={{
-                borderTop: '1px solid var(--line)',
-                padding: '16px 24px',
-                background: '#fffdf7',
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-              }}
-            >
-              <span className="muted" style={{ fontSize: '0.9rem' }}>
-                {scrolledToBottom
-                  ? L(
-                      'You have reached the end of the Rule Book. Click "Mark as Read" to return to your registration.',
-                      'तुम्ही नियमपुस्तिकेच्या शेवटापर्यंत वाचले आहे. नोंदणीकडे परत जाण्यासाठी "Mark as Read" वर क्लिक करा.'
-                    )
-                  : L(
-                      `Scroll down to the last page${numPages ? ` (${numPages} pages)` : ''} to enable "Mark as Read".`,
-                      `शेवटच्या पानापर्यंत स्क्रोल करा म्हणजे "Mark as Read" बटण सुरू होईल.`
-                    )}
-              </span>
-              <button
-                type="button"
-                disabled={!scrolledToBottom || loading || Boolean(loadErr)}
-                onClick={handleMarkAsRead}
-                className={`btn btn-p btn-sm${scrolledToBottom && !loading && !loadErr ? '' : ' muted-btn'}`}
+            {fromReview && (
+              <div
+                style={{
+                  borderTop: '1px solid var(--line)',
+                  padding: '16px 24px',
+                  background: '#fffdf7',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                }}
               >
-                <Ic name="check" size={15} /> {L('Mark as Read', 'वाचले म्हणून चिन्हांकित करा')}
-              </button>
-            </div>
+                <span className="muted" style={{ fontSize: '0.9rem' }}>
+                  {scrolledToBottom
+                    ? L(
+                        'You have reached the end of the Rule Book. Click "Mark as Read" to return to your registration.',
+                        'तुम्ही नियमपुस्तिकेच्या शेवटापर्यंत वाचले आहे. नोंदणीकडे परत जाण्यासाठी "Mark as Read" वर क्लिक करा.'
+                      )
+                    : L(
+                        `Scroll down to the last page${numPages ? ` (${numPages} pages)` : ''} to enable "Mark as Read".`,
+                        `शेवटच्या पानापर्यंत स्क्रोल करा म्हणजे "Mark as Read" बटण सुरू होईल.`
+                      )}
+                </span>
+                <button
+                  type="button"
+                  disabled={!scrolledToBottom || loading || Boolean(loadErr)}
+                  onClick={handleMarkAsRead}
+                  className={`btn btn-p btn-sm${scrolledToBottom && !loading && !loadErr ? '' : ' muted-btn'}`}
+                >
+                  <Ic name="check" size={15} /> {L('Mark as Read', 'वाचले म्हणून चिन्हांकित करा')}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </section>

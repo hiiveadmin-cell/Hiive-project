@@ -307,9 +307,14 @@ export function HomePage() {
                       {isOpen ? L('Register now', 'आत्ता नोंदणी करा') : L('Register interest', 'आगाऊ नोंदणी करा')}
                     </Link>
                     {h.id === 'biodegradable-packaging' && (
-                      <Link className="btn btn-line btn-sm" to="/hackathons/biodegradable-packaging/guide">
-                        <Ic name="shield" size={15} /> {L('Participant guide', 'सहभागी मार्गदर्शिका')}
-                      </Link>
+                      <>
+                        <Link className="btn btn-line btn-sm" to="/hackathons/biodegradable-packaging/guide">
+                          <Ic name="shield" size={15} /> {L('Participant guide', 'सहभागी मार्गदर्शिका')}
+                        </Link>
+                        <Link className="btn btn-line btn-sm" to="/hackathons/biodegradable-packaging/rulebook">
+                          <Ic name="file" size={15} /> {L('Rule Book', 'नियमपुस्तिका')}
+                        </Link>
+                      </>
                     )}
                     <Link className="btn btn-line btn-sm" to={`/hackathons/${h.id}/results`}>
                       {L('Results', 'निकाल')}
