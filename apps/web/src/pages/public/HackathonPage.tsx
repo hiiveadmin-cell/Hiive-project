@@ -945,7 +945,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
           <div className="card dcard" style={{ ['--acc' as string]: D.c, marginBottom: '1.5rem' }}>
             <div className="hc-top">
               <span className={`pill ${hack.st === 'open' ? 'open' : 'soon'}`}>
-                {hack.st === 'open' ? L('Registrations open', 'नोंदणी सुरू') : L('Opening soon', 'लवकरच सुरू')}
+                {hack.st === 'open' ? L('Open for registration', 'नोंदणीसाठी खुले') : L('Opening soon', 'लवकरच सुरू')}
               </span>
               <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
                 <span className="dtag">

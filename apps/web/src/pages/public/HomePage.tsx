@@ -249,7 +249,7 @@ export function HomePage() {
                 >
                   <div className="hc-top">
                     <span className={`pill ${isOpen ? 'open' : 'soon'}`}>
-                      {isOpen ? L('Registrations open', 'नोंदणी सुरू') : L('Opening soon', 'लवकरच सुरू')}
+                      {isOpen ? L('Open for registration', 'नोंदणीसाठी खुले') : L('Opening soon', 'लवकरच सुरू')}
                     </span>
                     <span className="dtag">
                       <Ic name={D.ic} size={14} /> {lang === 'mr' ? D.mr.n : D.en.n}
