@@ -375,9 +375,21 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
                 href="https://www.rayeva.com/"
                 target="_blank"
                 rel="noopener noreferrer"
-                style={{ color: 'inherit', textDecoration: 'underline' }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  verticalAlign: 'middle',
+                  color: 'inherit',
+                }}
               >
-                Rayeva
+                <img
+                  src="/assets/favicon.ico"
+                  alt=""
+                  width={18}
+                  height={18}
+                />
+                <span style={{ textDecoration: 'underline' }}>Rayeva</span>
               </a>
             </span>
           </div>
