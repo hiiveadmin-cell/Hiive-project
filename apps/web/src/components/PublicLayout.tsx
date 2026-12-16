@@ -369,7 +369,17 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
               <Ic name="shield" size={14} /> {L('HiiVE team login', 'HiiVE टीम लॉगिन')}
             </Link>
             <span>{L('Last updated: 12 October 2026', 'शेवटचे अद्यतन: १२ ऑक्टोबर २०२६')}</span>
-            <span>{L('Website design prototype — content subject to approval', 'संकेतस्थळ डिझाइन नमुना — मजकूर मंजुरीच्या अधीन')}</span>
+            <span>
+              {L('Made with love for the planet by ', 'पृथ्वीवरील प्रेमाने बनवले — ')}
+              <a
+                href="https://www.rayeva.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ color: 'inherit', textDecoration: 'underline' }}
+              >
+                Rayeva
+              </a>
+            </span>
           </div>
         </div>
       </footer>
