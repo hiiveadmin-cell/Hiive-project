@@ -1,17 +1,12 @@
 import { Link } from 'react-router-dom';
-import { PARTNERS } from '@hiive/shared';
 import { useApp } from '../../context/AppContext';
 import { Ic } from '../../components/Icons';
 import { PageTransition } from '../../components/MotionPrimitives';
-
-const LOGOS: Record<string, string> = {
-  'new-partner': '/assets/logooo.jpeg',
-  shivaji: '/assets/logo4.jpeg',
-  dbatu: '/assets/logo5.jpeg',
-};
+import { PartnersSection } from '../../components/PartnersSection';
+import { PartnerPortalCard } from '../../components/PartnerPortalCard';
 
 export function PartnersPage() {
-  const { lang, L } = useApp();
+  const { L } = useApp();
 
   return (
     <PageTransition keyId="partners">
@@ -39,80 +34,8 @@ export function PartnersPage() {
 
       <section className="sec">
         <div className="wrap">
-          <div className="partners-grid">
-            {PARTNERS.map((p) => (
-              <a
-                key={p.id}
-                href={p.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="card partner-card"
-              >
-                <div className="partner-logo">
-                  {p.id === 'iicare' ? (
-                    <img
-                      src="/assets/iicare-logo.png"
-                      alt="IICARE Foundation"
-                      style={{ maxHeight: 110, width: 'auto', maxWidth: '100%', objectFit: 'contain' }}
-                    />
-                  ) : LOGOS[p.id] ? (
-                    <img
-                      src={LOGOS[p.id]}
-                      alt={p.name}
-                      style={{ maxHeight: 110, width: 'auto', maxWidth: '100%', objectFit: 'contain' }}
-                    />
-                  ) : (
-                    <div
-                      style={{
-                        width: '100%',
-                        height: 110,
-                        overflow: 'hidden',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      <img
-                        src="/assets/logo.jpeg"
-                        alt="Legrand"
-                        style={{
-                          width: '100%',
-                          height: '100%',
-                          objectFit: 'contain',
-                          display: 'block',
-                          transform: 'scale(1.3)',
-                          mixBlendMode: 'multiply',
-                        }}
-                      />
-                    </div>
-                  )}
-                </div>
-                <span className="partner-name">{p.name}</span>
-                {p.role && <span className="partner-role">{lang === 'mr' ? p.role[1] : p.role[0]}</span>}
-                <span className="partner-go">
-                  {lang === 'mr' ? p.go[1] : p.go[0]} <Ic name="ext" size={14} />
-                </span>
-              </a>
-            ))}
-          </div>
-
-          <div className="card" style={{ marginTop: 32, maxWidth: 860, marginLeft: 'auto', marginRight: 'auto' }}>
-            <h3>{L('Partner with HiiVE', 'HiiVE चे भागीदार व्हा')}</h3>
-            <p>
-              {L(
-                'Have an industry challenge, CSR programme or testing facility? Co-host a hackathon or mentor teams across 36 districts.',
-                'तुमच्याकडे उद्योगाचे आव्हान, CSR कार्यक्रम किंवा चाचणी सुविधा आहेत का? ३६ जिल्ह्यांतील संघांसोबत हॅकेथॉन सह-आयोजित करा.'
-              )}
-            </p>
-            <div className="hc-act" style={{ marginTop: 14 }}>
-              <Link to="/grievance" className="btn btn-navy btn-sm">
-                {L('Write to HiiVE Team', 'HiiVE टीमशी संपर्क साधा')}
-              </Link>
-              <Link to="/hackathons/biodegradable-packaging/mentor" className="btn btn-line btn-sm">
-                {L('Apply as a Mentor', 'मार्गदर्शक म्हणून अर्ज')}
-              </Link>
-            </div>
-          </div>
+          <PartnersSection />
+          <PartnerPortalCard />
         </div>
       </section>
     </PageTransition>

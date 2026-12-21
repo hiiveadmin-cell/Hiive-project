@@ -1,0 +1,79 @@
+.pp-card {
+  max-width: 1120px;
+  margin: 2rem auto 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem 1.75rem;
+  flex-wrap: wrap;
+  padding: 1.4rem 1.65rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+
+.pp-info {
+  display: flex;
+  align-items: center;
+  gap: 1.15rem;
+  flex: 1 1 340px;
+  min-width: 0;
+}
+
+.pp-ic {
+  width: 54px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  background: var(--honey-soft);
+  color: var(--honey-dk);
+  clip-path: var(--hex);
+  flex: none;
+}
+
+.pp-copy {
+  min-width: 0;
+}
+
+.pp-copy h3 {
+  margin: 0 0 0.3rem;
+  font-size: 1.18rem;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.pp-copy p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.94rem;
+  line-height: 1.55;
+  max-width: 66ch;
+}
+
+.pp-act {
+  flex: none;
+}
+
+.pp-btn {
+  padding: 0.8rem 1.4rem;
+  border-radius: 12px;
+}
+
+@media (max-width: 639px) {
+  .pp-card {
+    padding: 1.25rem;
+  }
+
+  .pp-info {
+    align-items: flex-start;
+  }
+
+  .pp-act,
+  .pp-btn {
+    width: 100%;
+  }
+}
+
+html[data-contrast='high'] .pp-copy h3 {
+  color: #fff;
+}

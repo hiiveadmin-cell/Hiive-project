@@ -7,3 +7,4 @@ build/
 .DS_Store
 hiive-platform-clone.zip
 *.tsbuildinfo
+*trial*
