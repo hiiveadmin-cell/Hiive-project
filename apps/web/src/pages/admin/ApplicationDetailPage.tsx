@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { apiFetch, hasApiBackend } from '../../lib/api';
+import { openStoredMediaFile } from '../../lib/mediaFiles';
+import { ApplicationMediaSection } from '../../components/ApplicationMediaSection';
 import {
   APP_ST,
   CRIT,
@@ -16,6 +18,7 @@ import {
 import { useApp } from '../../context/AppContext';
 import { AdminShell } from './AdminShell';
 import { Ic } from '../../components/Icons';
+import { MentorTeamDetailView } from '../../components/MentorTeamDetailView';
 import { AnimatedBar, PageTransition } from '../../components/MotionPrimitives';
 
 export function ApplicationDetailPage() {
@@ -56,15 +59,10 @@ export function ApplicationDetailPage() {
 
   const openStoredFile = async (storagePath: string) => {
     setFileErr('');
-    if (!hasApiBackend()) return;
-    const res = await apiFetch<{ signedUrl: string }>(
-      `/admin/files/signed-url?path=${encodeURIComponent(storagePath)}`
-    );
-    if (!res.ok || !res.data.signedUrl) {
-      setFileErr(res.ok ? 'File URL unavailable' : res.error);
-      return;
+    const result = await openStoredMediaFile(storagePath);
+    if (!result.ok) {
+      setFileErr(result.error);
     }
-    window.open(res.data.signedUrl, '_blank', 'noopener,noreferrer');
   };
 
   if (!user || !app) {
@@ -76,6 +74,10 @@ export function ApplicationDetailPage() {
         </div>
       </AdminShell>
     );
+  }
+
+  if (user.role === 'mentor') {
+    return <MentorTeamDetailView app={app} />;
   }
 
   const st = APP_ST[app.status] || [app.status, 'mute'];
@@ -329,53 +331,7 @@ export function ApplicationDetailPage() {
           </div>
         )}
 
-        {tab === 'media' && (
-          <div className="adm-panel">
-            <h3>Uploads, IP & Qualitative Answers</h3>
-            {fileErr && <div className="adm-banner err" style={{ marginTop: 10 }}>{fileErr}</div>}
-            <p className="muted" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-              <span>
-                Deck: <code>{app.deck.name || 'None'}</code>
-                {app.deck.storagePath && (
-                  <>
-                    {' '}
-                    <button
-                      type="button"
-                      className="btn btn-s btn-sm"
-                      onClick={() => void openStoredFile(app.deck.storagePath!)}
-                    >
-                      View Deck PDF
-                    </button>
-                  </>
-                )}
-              </span>
-              <span>
-                · Video: <code>{app.video.name || 'None'}</code>
-                {app.video.storagePath && (
-                  <>
-                    {' '}
-                    <button
-                      type="button"
-                      className="btn btn-s btn-sm"
-                      onClick={() => void openStoredFile(app.video.storagePath!)}
-                    >
-                      View Video
-                    </button>
-                  </>
-                )}
-              </span>
-              <span>· Existing IP/Product: <strong>{app.prod}</strong> {app.prodDet}</span>
-            </p>
-            <div className="guide-secs" style={{ marginTop: 14 }}>
-              {app.answers.map((ans, idx) => (
-                <div key={idx} className="gsec-card">
-                  <strong>Question {idx + 1}</strong>
-                  <p>{ans}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        {tab === 'media' && <ApplicationMediaSection app={app} />}
 
         {tab === 'mentors' && (
           <div className="adm-cards">

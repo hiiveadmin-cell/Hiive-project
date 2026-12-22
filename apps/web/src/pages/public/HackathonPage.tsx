@@ -388,7 +388,14 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
     const key = `prev-${idx}`;
     setUploadingField(key);
     try {
-      const meta = await uploadSubmissionFile(file, 'prev');
+      const meta = await uploadSubmissionFile(file, 'prev', {
+        entityRef: rTeam || user?.id || 'draft',
+        ownerId: user?.id,
+        ownerEmail: rMembers[idx]?.email || user?.email,
+        ownerLabel: rMembers[idx]?.name || user?.name,
+        memberIndex: idx + 1,
+        field: 'prev_doc',
+      });
       setRMembers((prev) => prev.map((m, i) => (i === idx ? { ...m, cv: meta.storagePath } : m)));
     } catch (err) {
       setRError(err instanceof Error ? err.message : 'Failed to upload previous work document.');
@@ -424,7 +431,14 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
     const key = `id-${idx}`;
     setUploadingField(key);
     try {
-      const meta = await uploadSubmissionFile(file, 'ids');
+      const meta = await uploadSubmissionFile(file, 'ids', {
+        entityRef: rTeam || user?.id || 'draft',
+        ownerId: user?.id,
+        ownerEmail: rMembers[idx]?.email || user?.email,
+        ownerLabel: rMembers[idx]?.name || user?.name,
+        memberIndex: idx + 1,
+        field: 'id_file',
+      });
       setRMembers((prev) => prev.map((m, i) => (i === idx ? { ...m, idf: meta.storagePath } : m)));
     } catch (err) {
       setRError(err instanceof Error ? err.message : 'Failed to upload Government ID.');
@@ -447,7 +461,13 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
     }
     setUploadingField('deck');
     try {
-      const meta = await uploadSubmissionFile(file, 'deck');
+      const meta = await uploadSubmissionFile(file, 'deck', {
+        entityRef: rTeam || user?.id || 'draft',
+        ownerId: user?.id,
+        ownerEmail: rMembers[0]?.email || user?.email,
+        ownerLabel: rMembers[0]?.name || user?.name,
+        field: 'deck',
+      });
       setRDeck(meta.name);
       setRDeckMb(meta.mb);
       setRDeckPath(meta.storagePath);
@@ -489,7 +509,13 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
     }
     setUploadingField('video');
     try {
-      const meta = await uploadSubmissionFile(file, 'video');
+      const meta = await uploadSubmissionFile(file, 'video', {
+        entityRef: rTeam || user?.id || 'draft',
+        ownerId: user?.id,
+        ownerEmail: rMembers[0]?.email || user?.email,
+        ownerLabel: rMembers[0]?.name || user?.name,
+        field: 'video',
+      });
       setRVideo(meta.name);
       setRVideoMb(meta.mb);
       setRVideoPath(meta.storagePath);

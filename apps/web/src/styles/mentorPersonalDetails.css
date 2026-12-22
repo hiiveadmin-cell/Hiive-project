@@ -1,0 +1,255 @@
+.adm-nav-item.locked {
+  opacity: 0.45;
+  cursor: not-allowed;
+  user-select: none;
+}
+
+.adm-nav-item.locked:hover {
+  background: transparent;
+}
+
+.adm-nav-lock {
+  margin-left: auto;
+  opacity: 0.85;
+}
+
+.adm-sb-lock-note {
+  margin: 10px 6px 0;
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: rgba(242, 160, 7, 0.12);
+  border: 1px solid rgba(242, 160, 7, 0.28);
+  color: #fde68a;
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+.mpd-wrap {
+  display: grid;
+  gap: 16px;
+  max-width: 1040px;
+}
+
+.mpd-status-card {
+  border-radius: 14px;
+  padding: 18px 20px;
+  border: 1px solid #e5e9f2;
+  background: #fff;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.mpd-status-card.pending {
+  background: #fffbeb;
+  border-color: #f6d57a;
+}
+
+.mpd-status-card.approved {
+  background: #f1faf5;
+  border-color: #9ed9b9;
+}
+
+.mpd-status-card.rejected {
+  background: #fff5f5;
+  border-color: #f3b5b5;
+}
+
+.mpd-status-card.unsubmitted {
+  background: #fffdf5;
+  border-color: #efe3c6;
+}
+
+.mpd-status-card h2 {
+  margin: 0 0 4px;
+  font-size: 1.12rem;
+  color: var(--navy);
+}
+
+.mpd-status-card p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--ink);
+  line-height: 1.5;
+}
+
+.mpd-status-meta {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.mpd-section {
+  background: #fff;
+  border: 1px solid #e5e9f2;
+  border-radius: 14px;
+  padding: 20px 22px;
+}
+
+.mpd-sec-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.mpd-sec-head h3 {
+  margin: 0;
+  font-size: 1.04rem;
+  color: var(--navy);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mpd-sec-head h3 .ic {
+  color: var(--honey-dk);
+}
+
+.mpd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 14px;
+}
+
+.mpd-full {
+  grid-column: 1 / -1;
+}
+
+.mpd-fld {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.mpd-fld label {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--navy);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mpd-fld input,
+.mpd-fld select,
+.mpd-fld textarea {
+  min-height: 44px;
+  padding: 0.55rem 0.8rem;
+  font-size: 0.94rem;
+  border-radius: 10px;
+}
+
+.mpd-fld input:disabled,
+.mpd-fld select:disabled,
+.mpd-fld textarea:disabled {
+  background: #f5f7fb;
+  color: #475569;
+  border-color: #dce3ef;
+  cursor: not-allowed;
+}
+
+.mpd-lock-tag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #eef2f6;
+  color: #475569;
+}
+
+.mpd-edit-tag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e3f5ec;
+  color: #16794c;
+}
+
+.mpd-repeat-list {
+  display: grid;
+  gap: 12px;
+}
+
+.mpd-repeat-card {
+  border: 1px solid #ece4cf;
+  background: #fffdf7;
+  border-radius: 12px;
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+}
+
+.mpd-repeat-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.mpd-repeat-head strong {
+  font-size: 0.88rem;
+  color: var(--navy);
+}
+
+.mpd-chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mpd-chip {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.38rem 0.9rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--navy);
+}
+
+.mpd-chip.on {
+  background: var(--navy);
+  color: #fff;
+  border-color: var(--navy);
+}
+
+.mpd-chip:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.mpd-file-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mpd-file-pill {
+  font-size: 0.82rem;
+  color: var(--navy);
+  background: #f8fafc;
+  border: 1px solid #dce3ef;
+  border-radius: 8px;
+  padding: 5px 10px;
+  word-break: break-all;
+}
+
+.mpd-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}

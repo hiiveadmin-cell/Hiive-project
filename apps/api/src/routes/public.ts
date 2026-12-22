@@ -3,6 +3,13 @@ import { z } from 'zod';
 import { EVENTS, HACKS, hackShort } from '@hiive/shared';
 import { publicReadLimiter, publicWriteLimiter } from '../middleware/rateLimit.js';
 import { dataStore } from '../services/dataStore.js';
+import { buildMentorRecordFromPayload, upsertMentorInSupabase } from '../services/mentorStore.js';
+import {
+  ensureStorageBucket,
+  recordUploadLog,
+  resolveBucketAndPath,
+  type UploadTracePayload,
+} from '../services/uploadService.js';
 import { enqueueNotification } from '../services/queueService.js';
 import { sendEmail } from '../services/emailService.js';
 import { getSupabaseAdmin } from '../config/supabase.js';
@@ -138,27 +145,25 @@ publicRouter.post('/registrations', publicWriteLimiter, async (req, res) => {
 
 publicRouter.post('/mentors', publicWriteLimiter, async (req, res) => {
   const ref = `HIV-MN-${String(Math.floor(100000 + Math.random() * 900000))}`;
-  const body = req.body || {};
+  const body = (req.body || {}) as Record<string, unknown>;
   const id = 'mn' + Date.now().toString(36);
-  const record = {
-    ...body,
-    id,
-    ref,
-    status: 'pending' as const,
-    at: new Date().toISOString(),
-    sample: false,
-  };
+  let record = buildMentorRecordFromPayload(body, { id, ref });
+  try {
+    record = await upsertMentorInSupabase(record);
+  } catch (err) {
+    console.error('[public/mentors] Failed to persist mentor to Supabase:', err);
+  }
   dataStore.getState().mentors.unshift(record);
-  dataStore.logAudit('public', 'Mentor application received', `${ref} · ${body.name || 'Mentor'}`);
+  dataStore.logAudit('public', 'Mentor application received', `${record.ref} · ${body.name || 'Mentor'}`);
 
   await enqueueNotification({
     type: 'mentor_ack',
     recipient: body.email || '',
     channels: ['email'],
-    payload: { ref, name: body.name },
+    payload: { ref: record.ref, name: body.name },
   });
 
-  res.status(202).json({ ref, id, status: 'pending' });
+  res.status(202).json({ ref: record.ref, id: record.id, status: 'pending' });
 });
 
 publicRouter.post('/visits', publicWriteLimiter, async (req, res) => {
@@ -196,26 +201,85 @@ publicRouter.get('/grievances/track', publicReadLimiter, (req, res) => {
   });
 });
 
-// Direct browser-to-Supabase Storage signed upload URL (never proxies large files through Express)
 publicRouter.post('/uploads/signed-url', publicWriteLimiter, async (req, res) => {
-  const { bucket = 'submissions', path } = req.body || {};
-  if (bucket !== 'submissions') {
-    res.status(400).json({ error: 'Invalid storage bucket' });
+  const { bucket: rawBucket = 'submissions', path: rawPath, trace } = (req.body || {}) as {
+    bucket?: string;
+    path?: string;
+    trace?: UploadTracePayload;
+  };
+  const resolved = resolveBucketAndPath(String(rawPath || ''), rawBucket);
+  if (!resolved.ok) {
+    res.status(400).json({ error: resolved.error });
     return;
   }
-  if (!path || typeof path !== 'string' || path.length > 300 || path.includes('..') || path.startsWith('/')) {
-    res.status(400).json({ error: 'Valid storage path is required' });
-    return;
-  }
+
+  const { bucket, path } = resolved;
+  const actorId = String(trace?.ownerId || trace?.ownerEmail || 'public');
   const sb = getSupabaseAdmin();
+
   if (!sb) {
-    res.json({ demo: true, signedUrl: null, path });
+    await recordUploadLog({
+      actorId,
+      actorEmail: trace?.ownerEmail,
+      bucket,
+      storagePath: path,
+      status: 'signed_url_issued',
+      trace,
+    });
+    res.json({ demo: true, bucket, signedUrl: null, path });
     return;
   }
+
+  await ensureStorageBucket(bucket);
   const { data, error } = await sb.storage.from(bucket).createSignedUploadUrl(path);
   if (error) {
+    await recordUploadLog({
+      actorId,
+      actorEmail: trace?.ownerEmail,
+      bucket,
+      storagePath: path,
+      status: 'failed',
+      trace,
+      errorMessage: error.message,
+    });
     res.status(500).json({ error: error.message });
     return;
   }
-  res.json({ demo: false, ...data });
+
+  await recordUploadLog({
+    actorId,
+    actorEmail: trace?.ownerEmail,
+    bucket,
+    storagePath: data?.path || path,
+    status: 'signed_url_issued',
+    trace,
+  });
+
+  res.json({ demo: false, bucket, ...data });
+});
+
+publicRouter.post('/uploads/complete', publicWriteLimiter, async (req, res) => {
+  const { bucket: rawBucket, path: rawPath, status, error, trace } = (req.body || {}) as {
+    bucket?: string;
+    path?: string;
+    status?: 'uploaded' | 'failed';
+    error?: string;
+    trace?: UploadTracePayload;
+  };
+  const resolved = resolveBucketAndPath(String(rawPath || ''), rawBucket);
+  if (!resolved.ok) {
+    res.status(400).json({ error: resolved.error });
+    return;
+  }
+  const logStatus = status === 'failed' ? 'failed' : 'uploaded';
+  const entry = await recordUploadLog({
+    actorId: String(trace?.ownerId || trace?.ownerEmail || 'public'),
+    actorEmail: trace?.ownerEmail,
+    bucket: resolved.bucket,
+    storagePath: resolved.path,
+    status: logStatus,
+    trace,
+    errorMessage: error,
+  });
+  res.json({ logged: true, id: entry.id });
 });

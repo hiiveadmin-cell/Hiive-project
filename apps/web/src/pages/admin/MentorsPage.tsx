@@ -1,21 +1,39 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { MN_REJ, MN_ST, can, hackShort, mentorCapacity } from '@hiive/shared';
 import { useApp } from '../../context/AppContext';
 import { AdminShell } from './AdminShell';
 import { Ic } from '../../components/Icons';
 import { PageTransition } from '../../components/MotionPrimitives';
+import { apiFetch, hasApiBackend } from '../../lib/api';
 
 export function MentorsPage() {
-  const { user, adm, updateAdm, logAudit } = useApp();
+  const { user, adm, updateAdm, logAudit, refreshAdminState } = useApp();
   const [stF, setStF] = useState('all');
   const [rejReason, setRejReason] = useState(MN_REJ[0]);
+
+  useEffect(() => {
+    void refreshAdminState();
+  }, [refreshAdminState]);
 
   if (!user) return null;
 
   const list = adm.mentors.filter((m) => stF === 'all' || m.status === stF);
 
-  const decideMentor = (id: string, status: 'approved' | 'rejected' | 'pending') => {
+  const decideMentor = async (id: string, status: 'approved' | 'rejected' | 'pending') => {
     const mObj = adm.mentors.find((m) => m.id === id);
+    const action = status === 'approved' ? 'approve' : status === 'rejected' ? 'reject' : 'withdraw';
+
+    if (hasApiBackend()) {
+      await apiFetch(`/admin/mentors/${id}/decision`, {
+        method: 'POST',
+        body: JSON.stringify({
+          action,
+          ...(status === 'rejected' ? { reason: rejReason } : {}),
+        }),
+      });
+    }
+
     updateAdm((prev) => ({
       ...prev,
       mentors: prev.mentors.map((m) =>
@@ -31,6 +49,16 @@ export function MentorsPage() {
             }
           : m
       ),
+      users:
+        status === 'approved' && mObj
+          ? prev.users.map((u) =>
+              u.role === 'mentor' &&
+              (u.mentorId === id ||
+                u.email.trim().toLowerCase() === mObj.email.trim().toLowerCase())
+                ? { ...u, mentorId: id, active: true, hacks: [...mObj.hacks] }
+                : u
+            )
+          : prev.users,
     }));
     logAudit(`Mentor ${status}`, `${mObj?.ref || id} · ${mObj?.name || ''}`);
   };
@@ -88,7 +116,12 @@ export function MentorsPage() {
                   return (
                     <tr key={m.id}>
                       <td>
-                        <strong>{m.sal} {m.name}</strong>
+                        <Link
+                          to={`/admin/mentors/${m.id}`}
+                          style={{ fontWeight: 700, color: 'var(--navy)', textDecoration: 'none' }}
+                        >
+                          {m.sal} {m.name}
+                        </Link>
                         <div className="muted" style={{ fontSize: 12 }}><code>{m.ref}</code> · {m.exp} yrs</div>
                       </td>
                       <td>
@@ -99,41 +132,53 @@ export function MentorsPage() {
                       <td>{assigned} / {cap} teams</td>
                       <td><span className={`pill ${st[1]}`}>{st[0]}</span></td>
                       <td>
-                        {can('approveMentor', user) && (
-                          <div className="hcard-act">
-                            {m.status !== 'approved' && (
-                              <button
-                                type="button"
-                                className="btn btn-p btn-sm"
-                                onClick={() => decideMentor(m.id, 'approved')}
-                              >
-                                <Ic name="check" size={14} /> Approve
-                              </button>
-                            )}
-                            {m.status === 'pending' && (
-                              <button
-                                type="button"
-                                className="btn btn-s btn-sm"
-                                onClick={() => decideMentor(m.id, 'rejected')}
-                              >
-                                Reject
-                              </button>
-                            )}
-                            {m.status === 'approved' && (
-                              <button
-                                type="button"
-                                className="btn btn-s btn-sm"
-                                onClick={() => decideMentor(m.id, 'pending')}
-                              >
-                                Withdraw approval
-                              </button>
-                            )}
-                          </div>
-                        )}
+                        <div className="hcard-act">
+                          <Link to={`/admin/mentors/${m.id}`} className="btn btn-s btn-sm">
+                            Open
+                          </Link>
+                          {can('approveMentor', user) && (
+                            <>
+                              {m.status !== 'approved' && (
+                                <button
+                                  type="button"
+                                  className="btn btn-p btn-sm"
+                                  onClick={() => decideMentor(m.id, 'approved')}
+                                >
+                                  <Ic name="check" size={14} /> Approve
+                                </button>
+                              )}
+                              {m.status === 'pending' && (
+                                <button
+                                  type="button"
+                                  className="btn btn-s btn-sm"
+                                  onClick={() => decideMentor(m.id, 'rejected')}
+                                >
+                                  Reject
+                                </button>
+                              )}
+                              {m.status === 'approved' && (
+                                <button
+                                  type="button"
+                                  className="btn btn-s btn-sm"
+                                  onClick={() => decideMentor(m.id, 'pending')}
+                                >
+                                  Withdraw approval
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
                 })}
+                {list.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="muted" style={{ textAlign: 'center', padding: 24 }}>
+                      No mentors match the selected filter.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>

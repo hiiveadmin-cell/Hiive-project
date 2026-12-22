@@ -10,6 +10,11 @@ import {
   type Lang,
 } from '@hiive/shared';
 import { apiFetch, getApiToken, hasApiBackend, setApiToken } from '../lib/api';
+import { stripHardcodedSampleMentors } from '../lib/adminSeedSanitizer';
+import {
+  UNAUTHORIZED_EVENT,
+  isClientSessionMissingApiToken,
+} from '../lib/sessionGuard';
 
 const STORE_KEY = 'hiive-admin-v1';
 const SES_KEY = 'hiive-admin-session';
@@ -41,7 +46,7 @@ function loadAdm(): AdminState {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as AdminState;
-      if (parsed && parsed.v === 8) return parsed;
+      if (parsed && parsed.v === 8) return stripHardcodedSampleMentors(parsed);
     }
   } catch {
     // ignore storage errors
@@ -129,18 +134,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [sessionUid, updateAdm]
   );
 
+  const clearInvalidSession = useCallback(() => {
+    setSessionUid(null);
+    setApiToken(null);
+    setExpired(true);
+    try {
+      sessionStorage.removeItem(SES_KEY);
+    } catch {
+      return;
+    }
+  }, []);
+
   const refreshAdminState = useCallback(async () => {
-    if (!hasApiBackend() || !getApiToken()) return;
+    if (!hasApiBackend()) return;
+    if (!getApiToken()) {
+      clearInvalidSession();
+      return;
+    }
     const res = await apiFetch<Partial<AdminState> & { state?: AdminState }>('/admin/state');
-    if (!res.ok) return;
+    if (!res.ok) {
+      if (res.status === 401) {
+        clearInvalidSession();
+      }
+      return;
+    }
     const nextState = res.data.state ?? res.data;
     if (!Array.isArray(nextState.apps)) return;
     setAdm((prev) => {
-      const merged: AdminState = {
+      const merged: AdminState = stripHardcodedSampleMentors({
         ...prev,
         ...nextState,
         v: nextState.v ?? prev.v ?? 8,
-      };
+      });
       try {
         localStorage.setItem(STORE_KEY, JSON.stringify(merged));
       } catch {
@@ -148,13 +173,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       return merged;
     });
-  }, []);
+  }, [clearInvalidSession]);
 
   useEffect(() => {
-    if (sessionUid && hasApiBackend() && getApiToken()) {
-      void refreshAdminState();
+    const onUnauthorized = () => clearInvalidSession();
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+  }, [clearInvalidSession]);
+
+  useEffect(() => {
+    if (!sessionUid || !hasApiBackend()) return;
+    if (isClientSessionMissingApiToken(sessionUid, hasApiBackend(), getApiToken())) {
+      clearInvalidSession();
+      return;
     }
-  }, [sessionUid, refreshAdminState]);
+    void refreshAdminState();
+  }, [sessionUid, refreshAdminState, clearInvalidSession]);
 
   const touch = useCallback(() => {
     if (!sessionUid) return;

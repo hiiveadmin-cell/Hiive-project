@@ -13,6 +13,20 @@ import {
 } from '@hiive/shared';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { dataStore } from '../services/dataStore.js';
+import {
+  buildMentorRecordFromPayload,
+  linkMentorAccount,
+  persistMentorDecisionInSupabase,
+  sanitizeVerifiedMentorPatch,
+  syncMentorsFromSupabase,
+  updateVerifiedMentorInSupabase,
+  upsertMentorInSupabase,
+} from '../services/mentorStore.js';
+import {
+  getUploadLogs,
+  recordUploadLog,
+  resolveBucketAndPath,
+} from '../services/uploadService.js';
 import { enqueueNotification } from '../services/queueService.js';
 import { sendTeamStatusEmail } from '../services/emailService.js';
 import { getSupabaseAdmin } from '../config/supabase.js';
@@ -27,6 +41,7 @@ adminRouter.get('/state', async (req, res) => {
   await dataStore.syncApplicationsFromSupabase();
   const u = req.user!;
   const state = dataStore.getState();
+  await syncMentorsFromSupabase(state);
   const showPii = can('pii', u);
 
   const scopedApps = state.apps
@@ -80,26 +95,56 @@ adminRouter.get('/state', async (req, res) => {
 
 // Signed download URL for uploaded PDFs and media in Supabase Storage
 adminRouter.get('/files/signed-url', async (req, res) => {
-  const path = String(req.query.path || '').trim();
-  if (!path || path.length > 300 || path.includes('..') || path.startsWith('/')) {
-    res.status(400).json({ error: 'Valid storage path is required' });
+  const rawPath = String(req.query.path || '');
+  const rawBucket = typeof req.query.bucket === 'string' ? req.query.bucket : undefined;
+  const resolved = resolveBucketAndPath(rawPath, rawBucket);
+  if (!resolved.ok) {
+    res.status(400).json({ error: resolved.error });
     return;
   }
-  if (path.includes('/ids/') && !can('pii', req.user!)) {
+
+  const { bucket, path } = resolved;
+  const state = dataStore.getState();
+  const isOwnMentorIdDoc =
+    req.user!.role === 'mentor' &&
+    bucket === 'mentor' &&
+    state.mentors.some(
+      (m) =>
+        ((req.user!.mentorId && m.id === req.user!.mentorId) ||
+          m.email.toLowerCase() === req.user!.email.toLowerCase()) &&
+        m.idf === path
+    );
+
+  if (path.includes('/ids/') && !can('pii', req.user!) && !isOwnMentorIdDoc) {
     res.status(403).json({ error: 'Missing permission to access identity documents' });
     return;
   }
+
   const sb = getSupabaseAdmin();
   if (!sb) {
     res.status(503).json({ error: 'Supabase Storage is not configured' });
     return;
   }
-  const { data, error } = await sb.storage.from('submissions').createSignedUrl(path, 300);
+  const { data, error } = await sb.storage.from(bucket).createSignedUrl(path, 300);
   if (error || !data?.signedUrl) {
     res.status(500).json({ error: error?.message || 'Failed to generate download link' });
     return;
   }
-  res.json({ signedUrl: data.signedUrl });
+
+  await recordUploadLog({
+    actorId: req.user!.id,
+    actorEmail: req.user!.email,
+    bucket,
+    storagePath: path,
+    status: 'viewed',
+  });
+
+  res.json({ signedUrl: data.signedUrl, bucket });
+});
+
+adminRouter.get('/upload-logs', requirePermission('audit'), async (_req, res) => {
+  const logs = await getUploadLogs();
+  res.json({ uploadLogs: logs });
 });
 
 // Eligibility screening
@@ -327,9 +372,13 @@ adminRouter.post('/apps/:ref/sessions', (req, res) => {
 });
 
 // Mentor approval / rejection / withdrawal
-adminRouter.post('/mentors/:id/decision', requirePermission('approveMentor'), (req, res) => {
+adminRouter.post('/mentors/:id/decision', requirePermission('approveMentor'), async (req, res) => {
   const state = dataStore.getState();
-  const m = state.mentors.find((x) => x.id === req.params.id);
+  let m = state.mentors.find((x) => x.id === req.params.id);
+  if (!m) {
+    await syncMentorsFromSupabase(state);
+    m = state.mentors.find((x) => x.id === req.params.id);
+  }
   if (!m) {
     res.status(404).json({ error: 'Mentor not found' });
     return;
@@ -338,22 +387,7 @@ adminRouter.post('/mentors/:id/decision', requirePermission('approveMentor'), (r
   if (action === 'approve') {
     m.status = 'approved';
     m.decided = { by: req.user!.id, at: new Date().toISOString() };
-    let acct = state.users.find((x) => x.mentorId === m.id);
-    if (!acct) {
-      acct = {
-        id: 'u' + Date.now().toString(36),
-        name: `${m.sal ? m.sal + ' ' : ''}${m.name}`,
-        email: m.email,
-        role: 'mentor',
-        hacks: [...m.hacks],
-        active: true,
-        mentorId: m.id,
-      };
-      state.users.push(acct);
-    } else {
-      acct.active = true;
-      acct.hacks = [...m.hacks];
-    }
+    linkMentorAccount(state.users, m);
     dataStore.logAudit(req.user!.id, 'Approved mentor', `${m.ref} · ${m.name}`);
   } else if (action === 'reject') {
     m.status = 'rejected';
@@ -362,11 +396,104 @@ adminRouter.post('/mentors/:id/decision', requirePermission('approveMentor'), (r
   } else if (action === 'withdraw') {
     m.status = 'pending';
     delete m.decided;
-    const acct = state.users.find((x) => x.mentorId === m.id);
+    const acct = state.users.find((x) => x.mentorId === m.id || x.email.toLowerCase() === m.email.toLowerCase());
     if (acct) acct.active = false;
     dataStore.logAudit(req.user!.id, 'Withdrew mentor approval', `${m.ref} · ${m.name}`);
   }
+  await persistMentorDecisionInSupabase(m);
   res.json({ mentor: m });
+});
+
+adminRouter.post('/mentor-profile', async (req, res) => {
+  const u = req.user!;
+  if (u.role !== 'mentor') {
+    res.status(403).json({ error: 'Only mentors can submit mentor profile applications' });
+    return;
+  }
+  const state = dataStore.getState();
+  await syncMentorsFromSupabase(state);
+  const existing = state.mentors.find(
+    (m) => (u.mentorId && m.id === u.mentorId) || m.email.toLowerCase() === u.email.toLowerCase()
+  );
+  if (existing && existing.status === 'approved') {
+    res.status(409).json({ error: 'Verified mentors can only update allowed profile fields.' });
+    return;
+  }
+  if (existing && existing.status === 'pending') {
+    res.status(409).json({ error: 'Your mentor application is already submitted and pending review.' });
+    return;
+  }
+
+  const candidate = buildMentorRecordFromPayload((req.body || {}) as Record<string, unknown>, {
+    id: existing?.id,
+    ref: existing?.ref,
+    email: u.email,
+    name: u.name,
+    at: existing?.at,
+  });
+
+  try {
+    const saved = await upsertMentorInSupabase(candidate);
+    const idx = state.mentors.findIndex(
+      (m) => m.id === saved.id || m.email.toLowerCase() === saved.email.toLowerCase()
+    );
+    if (idx >= 0) state.mentors[idx] = saved;
+    else state.mentors.unshift(saved);
+    u.mentorId = saved.id;
+    const stateUser = state.users.find((x) => x.id === u.id);
+    if (stateUser) stateUser.mentorId = saved.id;
+    dataStore.logAudit(u.id, 'Submitted mentor application', `${saved.ref} · ${saved.name}`);
+    res.status(201).json({ mentor: saved });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to save mentor application' });
+  }
+});
+
+adminRouter.patch('/mentor-profile', async (req, res) => {
+  const u = req.user!;
+  if (u.role !== 'mentor') {
+    res.status(403).json({ error: 'Only mentors can update mentor profile fields' });
+    return;
+  }
+  const state = dataStore.getState();
+  await syncMentorsFromSupabase(state);
+  const existing = state.mentors.find(
+    (m) => (u.mentorId && m.id === u.mentorId) || m.email.toLowerCase() === u.email.toLowerCase()
+  );
+  if (!existing) {
+    res.status(404).json({ error: 'Mentor application not found' });
+    return;
+  }
+  if (existing.status !== 'approved') {
+    res.status(403).json({ error: 'Only verified mentors can update allowed profile fields' });
+    return;
+  }
+
+  const patch = sanitizeVerifiedMentorPatch((req.body || {}) as Record<string, unknown>);
+  if (!patch.mobile || !/^\d{10}$/.test(patch.mobile)) {
+    res.status(400).json({ error: 'Enter a valid 10-digit mobile number' });
+    return;
+  }
+  if (!patch.state || !patch.city) {
+    res.status(400).json({ error: 'State and city are required' });
+    return;
+  }
+  if (!patch.areas?.length || !patch.langs?.length) {
+    res.status(400).json({ error: 'Expertise areas and languages cannot be empty' });
+    return;
+  }
+
+  try {
+    const updated = await updateVerifiedMentorInSupabase(existing, patch);
+    const idx = state.mentors.findIndex(
+      (m) => m.id === updated.id || m.email.toLowerCase() === updated.email.toLowerCase()
+    );
+    if (idx >= 0) state.mentors[idx] = updated;
+    dataStore.logAudit(u.id, 'Updated mentor personal details', `${updated.ref} · ${updated.name}`);
+    res.json({ mentor: updated });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to update mentor details' });
+  }
 });
 
 // Evaluation scheduling & notifications

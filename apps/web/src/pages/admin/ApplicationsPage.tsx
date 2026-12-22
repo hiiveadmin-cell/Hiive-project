@@ -12,6 +12,7 @@ import { useApp } from '../../context/AppContext';
 import { AdminShell } from './AdminShell';
 import { apiFetch, hasApiBackend } from '../../lib/api';
 import { Ic } from '../../components/Icons';
+import { MentorTeamsView } from '../../components/MentorTeamsView';
 import { PageTransition } from '../../components/MotionPrimitives';
 
 function formatRegistrationDateTime(raw: string): { date: string; time: string } {
@@ -131,6 +132,9 @@ export function ApplicationsPage() {
 
   return (
     <AdminShell title={user.role === 'mentor' ? 'My teams' : 'Applications'}>
+      {user.role === 'mentor' ? (
+        <MentorTeamsView scopedApps={scoped} />
+      ) : (
       <PageTransition keyId="adm-apps">
         <div className="adm-toolbar">
           <div className="adm-filters">
@@ -239,6 +243,7 @@ export function ApplicationsPage() {
           </div>
         </div>
       </PageTransition>
+      )}
     </AdminShell>
   );
 }

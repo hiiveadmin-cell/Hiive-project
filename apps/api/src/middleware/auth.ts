@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { ADM_IDLE_MS, can, type AdminUser, type Permission } from '@hiive/shared';
 import { env } from '../config/env.js';
 import { dataStore } from '../services/dataStore.js';
+import { resolveActiveUserForToken } from '../services/authHydrator.js';
 
 export interface AuthTokenPayload {
   uid: string;
@@ -35,7 +36,7 @@ export function signAuthToken(user: AdminUser): string {
   return jwt.sign({ uid: user.id, role: user.role }, env.JWT_SECRET, { expiresIn: '8h' });
 }
 
-export function requireAuth(req: Request, res: Response, next: NextFunction): void {
+export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer ')) {
     res.status(401).json({ error: 'Authentication required' });
@@ -52,7 +53,7 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
       return;
     }
 
-    const user = dataStore.getUserById(decoded.uid);
+    const user = await resolveActiveUserForToken(decoded.uid);
     if (!user) {
       res.status(401).json({ error: 'Account inactive or not found' });
       return;

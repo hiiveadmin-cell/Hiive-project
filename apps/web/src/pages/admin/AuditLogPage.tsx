@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { AdminShell } from './AdminShell';
 import { Ic } from '../../components/Icons';
+import { UploadLogsSection } from '../../components/UploadLogsSection';
 import { PageTransition } from '../../components/MotionPrimitives';
 
 export function AuditLogPage() {
   const { adm, logAudit } = useApp();
   const [q, setQ] = useState('');
+  const [view, setView] = useState<'audit' | 'uploads'>('audit');
 
   const rows = adm.audit.filter((e) => {
     if (!q.trim()) return true;
@@ -37,6 +39,23 @@ export function AuditLogPage() {
   return (
     <AdminShell title="Audit log">
       <PageTransition keyId="adm-audit">
+        <div className="adm-tabs" style={{ marginBottom: 14 }}>
+          <button
+            type="button"
+            className={view === 'audit' ? 'on' : ''}
+            onClick={() => setView('audit')}
+          >
+            Audit trail ({rows.length})
+          </button>
+          <button
+            type="button"
+            className={view === 'uploads' ? 'on' : ''}
+            onClick={() => setView('uploads')}
+          >
+            Upload logs
+          </button>
+        </div>
+
         <div className="adm-toolbar">
           <input
             type="search"
@@ -45,11 +64,16 @@ export function AuditLogPage() {
             onChange={(e) => setQ(e.target.value)}
             style={{ maxWidth: 340 }}
           />
-          <button type="button" className="btn btn-s btn-sm" onClick={exportCsv}>
-            <Ic name="download" size={14} /> Export CSV
-          </button>
+          {view === 'audit' && (
+            <button type="button" className="btn btn-s btn-sm" onClick={exportCsv}>
+              <Ic name="download" size={14} /> Export CSV
+            </button>
+          )}
         </div>
 
+        {view === 'uploads' ? (
+          <UploadLogsSection query={q} />
+        ) : (
         <div className="adm-panel">
           <div className="adm-table-wrap">
             <table className="adm-table">
@@ -69,6 +93,7 @@ export function AuditLogPage() {
             </table>
           </div>
         </div>
+        )}
       </PageTransition>
     </AdminShell>
   );

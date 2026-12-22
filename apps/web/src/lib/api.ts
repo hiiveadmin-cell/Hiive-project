@@ -1,3 +1,5 @@
+import { notifyUnauthorizedApiResponse } from './sessionGuard';
+
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') || '';
 const TOKEN_KEY = 'hiive-api-token';
 
@@ -41,6 +43,7 @@ export async function apiFetch<T>(
     const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
     const json = (await res.json().catch(() => ({}))) as { error?: string } & T;
     if (!res.ok) {
+      notifyUnauthorizedApiResponse(path, res.status);
       return { ok: false, status: res.status, error: json.error || `Request failed (${res.status})` };
     }
     return { ok: true, data: json };
