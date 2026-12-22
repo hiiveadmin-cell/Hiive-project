@@ -4,7 +4,7 @@ import { ADM_PASS, ROLES, type AdminUser, type UserRole } from '@hiive/shared';
 import { authLimiter } from '../middleware/rateLimit.js';
 import { clearSession, requireAuth, signAuthToken } from '../middleware/auth.js';
 import { dataStore } from '../services/dataStore.js';
-import { enqueueNotification } from '../services/queueService.js';
+import { issueDirectLoginSession } from '../services/directLogin.js';
 import { sendOtpEmail } from '../services/emailService.js';
 import { createSupabaseAuthClient, getSupabaseAdmin } from '../config/supabase.js';
 import { env } from '../config/env.js';
@@ -14,8 +14,7 @@ export const authRouter = Router();
 const pendingOtps = new Map<
   string,
   {
-    purpose: 'login' | 'signup';
-    uid?: string;
+    purpose: 'signup';
     name?: string;
     role?: UserRole;
     email: string;
@@ -136,41 +135,7 @@ authRouter.post('/login', authLimiter, async (req, res) => {
     return;
   }
 
-  if (user.role === 'admin' || user.role === 'superadmin') {
-    user.last = new Date().toISOString();
-    dataStore.logAudit(user.id, 'Signed in', ROLES[user.role]);
-    const token = signAuthToken(user);
-    res.json({ token, user });
-    return;
-  }
-
-  const otp = String(100000 + Math.floor(Math.random() * 900000));
-  const challengeId = 'otp_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
-  const maskedMob = '••••••' + String(1000 + ((user.id.charCodeAt(1) * 7919) % 8999));
-
-  pendingOtps.set(challengeId, {
-    purpose: 'login',
-    uid: user.id,
-    email: user.email,
-    otp,
-    tries: 0,
-    exp: Date.now() + 5 * 60 * 1000,
-  });
-
-  await enqueueNotification({
-    type: 'otp_sms',
-    recipient: user.email,
-    channels: ['email', 'sms'],
-    payload: { otp },
-  });
-  await sendOtpEmail(user.email, otp, 'login');
-
-  res.json({
-    challengeId,
-    email: user.email,
-    maskedMobile: maskedMob,
-    ...(env.DEMO_MODE ? { demoOtp: otp } : {}),
-  });
+  res.json(issueDirectLoginSession(user));
 });
 
 const signupSchema = z.object({
@@ -329,17 +294,7 @@ authRouter.post('/verify-otp', authLimiter, async (req, res) => {
     return;
   }
 
-  const user = entry.uid ? dataStore.getUserById(entry.uid) : undefined;
-  if (!user) {
-    res.status(401).json({ error: 'Account inactive or not found.' });
-    return;
-  }
-
-  user.last = new Date().toISOString();
-  dataStore.logAudit(user.id, 'Signed in', ROLES[user.role]);
-  const token = signAuthToken(user);
-
-  res.json({ token, user });
+  res.status(401).json({ error: 'One-time code is only valid for signup verification.' });
 });
 
 authRouter.get('/me', requireAuth, (req, res) => {
