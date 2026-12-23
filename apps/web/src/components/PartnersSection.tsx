@@ -1,19 +1,15 @@
 import { useState, type KeyboardEvent } from 'react';
 import { motion } from 'framer-motion';
 import { useApp } from '../context/AppContext';
-import {
-  PARTNER_CATEGORIES,
-  getPartnerCategoryCounts,
-  getPartnersByCategory,
-  type PartnerCategoryId,
-} from '../lib/partnersCatalog';
+import { PARTNER_CATEGORIES, type PartnerCategoryId } from '../lib/partnersCatalog';
+import { usePartners } from '../lib/partnersStore';
 import '../styles/partnersSection.css';
 
 export function PartnersSection() {
   const { lang, L } = useApp();
   const [activeCategory, setActiveCategory] = useState<PartnerCategoryId>('corporates');
-  const counts = getPartnerCategoryCounts();
-  const items = getPartnersByCategory(activeCategory);
+  const { partners } = usePartners();
+  const items = partners.filter((p) => p.category === activeCategory);
   const gridCols = items.length === 1 ? '1' : items.length === 2 ? '2' : '3';
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -46,11 +42,7 @@ export function PartnersSection() {
       </div>
 
       <div className="ps-tabs-wrap">
-        <div
-          className="ps-tabs"
-          role="tablist"
-          aria-label={L('Partner categories', 'भागीदार श्रेणी')}
-        >
+        <div className="ps-tabs" role="tablist" aria-label={L('Partner categories', 'भागीदार श्रेणी')}>
           {PARTNER_CATEGORIES.map((category, index) => {
             const isActive = category.id === activeCategory;
             return (
@@ -67,7 +59,7 @@ export function PartnersSection() {
                 onKeyDown={(event) => handleTabKeyDown(event, index)}
               >
                 <span>{lang === 'mr' ? category.label[1] : category.label[0]}</span>
-                <span className="ps-tab-count">{counts[category.id]}</span>
+                <span className="ps-tab-count">{partners.filter((p) => p.category === category.id).length}</span>
               </button>
             );
           })}
@@ -98,9 +90,7 @@ export function PartnersSection() {
               <img src={partner.logo} alt={partner.logoAlt} />
             </div>
             <span className="ps-name">{partner.name}</span>
-            {partner.role && (
-              <span className="ps-role">{lang === 'mr' ? partner.role[1] : partner.role[0]}</span>
-            )}
+            {partner.role && <span className="ps-role">{lang === 'mr' ? partner.role[1] : partner.role[0]}</span>}
             <span className="ps-go">{lang === 'mr' ? partner.go[1] : partner.go[0]}</span>
           </a>
         ))}

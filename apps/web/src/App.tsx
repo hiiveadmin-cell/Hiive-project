@@ -21,10 +21,12 @@ import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { ApplicationsPage } from './pages/admin/ApplicationsPage';
 import { ApplicationDetailPage } from './pages/admin/ApplicationDetailPage';
 import { MentorsPage } from './pages/admin/MentorsPage';
+import { AdminPartnersPage } from './pages/admin/AdminPartnersPage';
 import { SchedulePage } from './pages/admin/SchedulePage';
 import { ResultsPage } from './pages/admin/ResultsPage';
 import { TeamAccessPage } from './pages/admin/TeamAccessPage';
 import { AuditLogPage } from './pages/admin/AuditLogPage';
+import { ParticipantDashboardPage } from './pages/participant/ParticipantDashboardPage';
 
 const ADMINS: UserRole[] = ['superadmin', 'admin'];
 const REVIEWERS: UserRole[] = ['superadmin', 'admin', 'jury', 'partner'];
@@ -73,6 +75,7 @@ export function App() {
               <Route path="/admin/applications" element={guard(REVIEWERS, <ApplicationsPage />)} />
               <Route path="/admin/applications/:ref" element={guard(REVIEWERS, <ApplicationDetailPage />)} />
               <Route path="/admin/mentors" element={guard(ADMINS, <MentorsPage />)} />
+              <Route path="/admin/partners" element={guard(ADMINS, <AdminPartnersPage />)} />
               <Route path="/admin/schedule" element={guard([...ADMINS, 'jury'], <SchedulePage />)} />
               <Route path="/admin/results" element={guard(REVIEWERS, <ResultsPage />)} />
               <Route path="/admin/team" element={guard(ADMINS, <TeamAccessPage />)} />
@@ -81,15 +84,7 @@ export function App() {
               <Route path="/jury/dashboard" element={guard(['jury'], <AdminDashboardPage />)} />
               <Route path="/partner/dashboard" element={guard(['partner'], <AdminDashboardPage />)} />
               <Route path="/mentor/dashboard" element={guard(['mentor'], <AdminDashboardPage />)} />
-              <Route
-                path="/participant/dashboard"
-                element={guard(['participant'],
-                  <div style={{ padding: 40 }}>
-                    <h2>Participant Dashboard</h2>
-                    <a href="#/hackathons/biodegradable-packaging/register">Register for the challenge</a>
-                  </div>
-                )}
-              />
+              <Route path="/participant/dashboard" element={guard(['participant'], <ParticipantDashboardPage />)} />
 
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

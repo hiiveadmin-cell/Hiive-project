@@ -11,13 +11,7 @@ interface NavItem {
   show: boolean;
 }
 
-export function AdminShell({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
+export function AdminShell({ title, children }: { title: string; children: React.ReactNode }) {
   const { user, signOut } = useApp();
   const loc = useLocation();
   const nav = useNavigate();
@@ -35,9 +29,8 @@ export function AdminShell({
     .slice(0, 2)
     .toUpperCase();
 
-  const scopeLabel = user.hacks.includes('*')
-    ? 'All hackathons'
-    : user.hacks.map(hackShort).join(', ');
+  const scopeLabel = user.hacks.includes('*') ? 'All hackathons' : user.hacks.map(hackShort).join(', ');
+  const isAdmin = user.role === 'admin' || user.role === 'superadmin';
 
   const navItems: NavItem[] = [
     { to: '/admin/dashboard', label: 'Dashboard', icon: 'chart', show: true },
@@ -47,12 +40,8 @@ export function AdminShell({
       icon: 'file',
       show: user.role !== 'partner',
     },
-    {
-      to: '/admin/mentors',
-      label: 'Mentors',
-      icon: 'bulb',
-      show: can('mentors', user),
-    },
+    { to: '/admin/mentors', label: 'Mentors', icon: 'bulb', show: can('mentors', user) },
+    { to: '/admin/partners', label: 'Partners', icon: 'globe', show: isAdmin },
     {
       to: '/admin/schedule',
       label: 'Evaluation schedule',
@@ -65,18 +54,8 @@ export function AdminShell({
       icon: 'trophy',
       show: can('shortlist', user) || user.role === 'jury',
     },
-    {
-      to: '/admin/team',
-      label: 'Team & access',
-      icon: 'users',
-      show: can('team', user),
-    },
-    {
-      to: '/admin/audit',
-      label: 'Audit log',
-      icon: 'shield',
-      show: can('audit', user),
-    },
+    { to: '/admin/team', label: 'Team & access', icon: 'users', show: can('team', user) },
+    { to: '/admin/audit', label: 'Audit log', icon: 'shield', show: can('audit', user) },
   ];
 
   const isNavActive = (to: string) =>
@@ -119,12 +98,7 @@ export function AdminShell({
       <div className="adm-main">
         <header className="adm-bar">
           <div className="adm-bar-l">
-            <button
-              type="button"
-              className="adm-burger"
-              onClick={() => setSbOpen(!sbOpen)}
-              aria-label="Toggle sidebar"
-            >
+            <button type="button" className="adm-burger" onClick={() => setSbOpen(!sbOpen)} aria-label="Toggle sidebar">
               <Ic name="menu" size={20} />
             </button>
             <h1>{title}</h1>
