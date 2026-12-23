@@ -182,11 +182,13 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
     });
   }, [lockedLeadEmail]);
 
+  const activeUserId = user?.id;
+
   useEffect(() => {
-    if (user && activeTab === 'register') {
+    if (activeUserId && activeTab === 'register') {
       void refreshAdminState();
     }
-  }, [user, activeTab, refreshAdminState]);
+  }, [activeUserId, activeTab, refreshAdminState]);
 
   useEffect(() => {
     setRSubmittedRef('');

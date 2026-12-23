@@ -30,10 +30,8 @@ import { ResultsPage } from './pages/admin/ResultsPage';
 import { TeamAccessPage } from './pages/admin/TeamAccessPage';
 import { AuditLogPage } from './pages/admin/AuditLogPage';
 import { UnauthorizedPathPage } from './pages/public/UnauthorizedPathPage';
-import { RoleRouteGuard } from './components/RoleRouteGuard';
 
 const ADMINS: UserRole[] = ['superadmin', 'admin'];
-const REVIEWERS: UserRole[] = ['superadmin', 'admin', 'jury', 'partner'];
 
 const guard = (allow: UserRole[], page: React.ReactNode) => (
   <RequireRole allow={allow}>{page}</RequireRole>
@@ -68,112 +66,41 @@ export function App() {
 
               <Route path="/admin/login" element={<AdminLoginPage />} />
               <Route path="/admin/signup" element={<AdminSignupPage />} />
+              <Route path="/dashboard" element={<RoleHome />} />
 
               <Route path="/participant" element={<Navigate to="/participant/dashboard" replace />} />
-              <Route
-                path="/participant/dashboard"
-                element={<RoleRouteGuard allowedRoles={['participant']}><AdminDashboardPage /></RoleRouteGuard>}
-              />
-              <Route
-                path="/participant/hackathons"
-                element={<RoleRouteGuard allowedRoles={['participant']}><ParticipantHackathonsPage /></RoleRouteGuard>}
-              />
-              <Route
-                path="/participant/personal-detail"
-                element={<RoleRouteGuard allowedRoles={['participant']}><ParticipantPersonalDetailPage /></RoleRouteGuard>}
-              />
+              <Route path="/participant/dashboard" element={guard(['participant'], <AdminDashboardPage />)} />
+              <Route path="/participant/hackathons" element={guard(['participant'], <ParticipantHackathonsPage />)} />
+              <Route path="/participant/personal-detail" element={guard(['participant'], <ParticipantPersonalDetailPage />)} />
 
               <Route path="/mentor" element={<Navigate to="/mentor/dashboard" replace />} />
-              <Route
-                path="/mentor/dashboard"
-                element={<RoleRouteGuard allowedRoles={['mentor']}><AdminDashboardPage /></RoleRouteGuard>}
-              />
-              <Route
-                path="/mentor/applications"
-                element={<RoleRouteGuard allowedRoles={['mentor']}><ApplicationsPage /></RoleRouteGuard>}
-              />
-              <Route
-                path="/mentor/applications/:ref"
-                element={<RoleRouteGuard allowedRoles={['mentor']}><ApplicationDetailPage /></RoleRouteGuard>}
-              />
-              <Route
-                path="/mentor/personal-details"
-                element={<RoleRouteGuard allowedRoles={['mentor']}><MentorPersonalDetailsPage /></RoleRouteGuard>}
-              />
+              <Route path="/mentor/dashboard" element={guard(['mentor'], <AdminDashboardPage />)} />
+              <Route path="/mentor/applications" element={guard(['mentor'], <ApplicationsPage />)} />
+              <Route path="/mentor/applications/:ref" element={guard(['mentor'], <ApplicationDetailPage />)} />
+              <Route path="/mentor/personal-details" element={guard(['mentor'], <MentorPersonalDetailsPage />)} />
 
               <Route path="/jury" element={<Navigate to="/jury/dashboard" replace />} />
-              <Route
-                path="/jury/dashboard"
-                element={<RoleRouteGuard allowedRoles={['jury']}><AdminDashboardPage /></RoleRouteGuard>}
-              />
-              <Route
-                path="/jury/applications"
-                element={<RoleRouteGuard allowedRoles={['jury']}><ApplicationsPage /></RoleRouteGuard>}
-              />
-              <Route
-                path="/jury/applications/:ref"
-                element={<RoleRouteGuard allowedRoles={['jury']}><ApplicationDetailPage /></RoleRouteGuard>}
-              />
-              <Route
-                path="/jury/schedule"
-                element={<RoleRouteGuard allowedRoles={['jury']}><SchedulePage /></RoleRouteGuard>}
-              />
-              <Route
-                path="/jury/results"
-                element={<RoleRouteGuard allowedRoles={['jury']}><ResultsPage /></RoleRouteGuard>}
-              />
+              <Route path="/jury/dashboard" element={guard(['jury'], <AdminDashboardPage />)} />
+              <Route path="/jury/applications" element={guard(['jury'], <ApplicationsPage />)} />
+              <Route path="/jury/applications/:ref" element={guard(['jury'], <ApplicationDetailPage />)} />
+              <Route path="/jury/schedule" element={guard(['jury'], <SchedulePage />)} />
+              <Route path="/jury/results" element={guard(['jury'], <ResultsPage />)} />
 
               <Route path="/partner" element={<Navigate to="/partner/dashboard" replace />} />
-              <Route
-                path="/partner/dashboard"
-                element={<RoleRouteGuard allowedRoles={['partner']}><AdminDashboardPage /></RoleRouteGuard>}
-              />
-              <Route
-                path="/partner/mentors"
-                element={<RoleRouteGuard allowedRoles={['partner']}><MentorsPage /></RoleRouteGuard>}
-              />
-              <Route
-                path="/partner/mentors/:id"
-                element={<RoleRouteGuard allowedRoles={['partner']}><MentorProfilePage /></RoleRouteGuard>}
-              />
+              <Route path="/partner/dashboard" element={guard(['partner'], <AdminDashboardPage />)} />
+              <Route path="/partner/mentors" element={guard(['partner'], <MentorsPage />)} />
+              <Route path="/partner/mentors/:id" element={guard(['partner'], <MentorProfilePage />)} />
 
               <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
-              <Route
-                path="/admin/dashboard"
-                element={<RoleRouteGuard allowedRoles={['admin', 'superadmin']}><AdminDashboardPage /></RoleRouteGuard>}
-              />
-              <Route
-                path="/admin/applications"
-                element={<RoleRouteGuard allowedRoles={['admin', 'superadmin']}><ApplicationsPage /></RoleRouteGuard>}
-              />
-              <Route
-                path="/admin/applications/:ref"
-                element={<RoleRouteGuard allowedRoles={['admin', 'superadmin']}><ApplicationDetailPage /></RoleRouteGuard>}
-              />
-              <Route
-                path="/admin/mentors"
-                element={<RoleRouteGuard allowedRoles={['admin', 'superadmin']}><MentorsPage /></RoleRouteGuard>}
-              />
-              <Route
-                path="/admin/mentors/:id"
-                element={<RoleRouteGuard allowedRoles={['admin', 'superadmin']}><MentorProfilePage /></RoleRouteGuard>}
-              />
-              <Route
-                path="/admin/schedule"
-                element={<RoleRouteGuard allowedRoles={['admin', 'superadmin']}><SchedulePage /></RoleRouteGuard>}
-              />
-              <Route
-                path="/admin/results"
-                element={<RoleRouteGuard allowedRoles={['admin', 'superadmin']}><ResultsPage /></RoleRouteGuard>}
-              />
-              <Route
-                path="/admin/team"
-                element={<RoleRouteGuard allowedRoles={['superadmin']}><TeamAccessPage /></RoleRouteGuard>}
-              />
-              <Route
-                path="/admin/audit"
-                element={<RoleRouteGuard allowedRoles={['admin', 'superadmin']}><AuditLogPage /></RoleRouteGuard>}
-              />
+              <Route path="/admin/dashboard" element={guard(ADMINS, <AdminDashboardPage />)} />
+              <Route path="/admin/applications" element={guard(ADMINS, <ApplicationsPage />)} />
+              <Route path="/admin/applications/:ref" element={guard(ADMINS, <ApplicationDetailPage />)} />
+              <Route path="/admin/mentors" element={guard(ADMINS, <MentorsPage />)} />
+              <Route path="/admin/mentors/:id" element={guard(ADMINS, <MentorProfilePage />)} />
+              <Route path="/admin/schedule" element={guard(ADMINS, <SchedulePage />)} />
+              <Route path="/admin/results" element={guard(ADMINS, <ResultsPage />)} />
+              <Route path="/admin/team" element={guard(['superadmin'], <TeamAccessPage />)} />
+              <Route path="/admin/audit" element={guard(ADMINS, <AuditLogPage />)} />
 
               <Route path="/participant/*" element={<UnauthorizedPathPage />} />
               <Route path="/mentor/*" element={<UnauthorizedPathPage />} />

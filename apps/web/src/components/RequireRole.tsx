@@ -1,29 +1,45 @@
-import { Link, Navigate } from 'react-router-dom';
+import React from 'react';
+import { Navigate, useLocation } from 'react-router-dom';
 import type { UserRole } from '@hiive/shared';
 import { useApp } from '../context/AppContext';
+import {
+  getDashboardPathForRole,
+  getDefaultPortalRoute,
+  isRouteAllowedForPortal,
+} from '../lib/portalRoutes';
+import { isMentorAccountVerified } from '../lib/portalSidebars';
+import { UnauthorizedPathPage } from '../pages/public/UnauthorizedPathPage';
 
-export const homeFor = (role: UserRole) =>
-  role === 'admin' || role === 'superadmin' ? '/admin/dashboard' : `/${role}/dashboard`;
+export const homeFor = (role: UserRole): string => getDashboardPathForRole(role);
 
-export function RequireRole({ allow, children }: { allow: UserRole[]; children: React.ReactNode }) {
-  const { user } = useApp();
+export function RequireRole({
+  allow,
+  children,
+}: {
+  allow: UserRole[];
+  children: React.ReactNode;
+}) {
+  const { user, adm } = useApp();
+  const loc = useLocation();
 
-  if (!user) return <Navigate to="/admin/login" replace />;
+  if (!user) {
+    return <UnauthorizedPathPage requestedPath={loc.pathname} />;
+  }
 
-  if (!allow.includes(user.role)) {
-    return (
-      <div style={{ padding: 40, textAlign: 'center' }}>
-        <h2>403: Not accessible</h2>
-        <p>You do not have permission to view this page.</p>
-<Link to={homeFor(user.role)}>Go to your dashboard</Link>
-      </div>
-    );
+  const isMentorVerified = isMentorAccountVerified(user, adm.mentors);
+
+  if (!allow.includes(user.role) || !isRouteAllowedForPortal(loc.pathname, user, isMentorVerified)) {
+    return <UnauthorizedPathPage requestedPath={loc.pathname} />;
   }
 
   return <>{children}</>;
 }
 
 export function RoleHome() {
-  const { user } = useApp();
-  return <Navigate to={user ? homeFor(user.role) : '/admin/login'} replace />;
+  const { user, adm } = useApp();
+  if (!user) {
+    return <Navigate to="/admin/login" replace />;
+  }
+  const isMentorVerified = isMentorAccountVerified(user, adm.mentors);
+  return <Navigate to={getDefaultPortalRoute(user, isMentorVerified)} replace />;
 }

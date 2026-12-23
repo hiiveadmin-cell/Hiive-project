@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ADM_IDLE_MS,
   ADM_PASS,
@@ -11,6 +11,7 @@ import {
 } from '@hiive/shared';
 import { apiFetch, getApiToken, hasApiBackend, setApiToken } from '../lib/api';
 import { stripHardcodedSampleMentors } from '../lib/adminSeedSanitizer';
+import { SingleFlightRunner, areAdminStatesEqual } from '../lib/stateSync';
 import {
   UNAUTHORIZED_EVENT,
   isClientSessionMissingApiToken,
@@ -104,7 +105,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     root.dataset.contrast = hc ? 'high' : '';
   }, [lang, fs, hc]);
 
-  const user = sessionUid ? adm.users.find((u) => u.id === sessionUid && u.active) || null : null;
+  const user = useMemo(
+    () => (sessionUid ? adm.users.find((u) => u.id === sessionUid && u.active) || null : null),
+    [adm.users, sessionUid]
+  );
+  const refreshRunnerRef = useRef(new SingleFlightRunner());
 
   const updateAdm = useCallback((fn: (draft: AdminState) => AdminState) => {
     setAdm((prev) => {
@@ -135,6 +140,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const clearInvalidSession = useCallback(() => {
+    refreshRunnerRef.current.reset();
     setSessionUid(null);
     setApiToken(null);
     setExpired(true);
@@ -147,31 +153,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const refreshAdminState = useCallback(async () => {
     if (!hasApiBackend()) return;
-    if (!getApiToken()) {
+    const tokenAtStart = getApiToken();
+    if (!tokenAtStart) {
       clearInvalidSession();
       return;
     }
-    const res = await apiFetch<Partial<AdminState> & { state?: AdminState }>('/admin/state');
-    if (!res.ok) {
-      if (res.status === 401) {
-        clearInvalidSession();
+    return refreshRunnerRef.current.run(async () => {
+      const res = await apiFetch<Partial<AdminState> & { state?: AdminState }>('/admin/state');
+      if (getApiToken() !== tokenAtStart) return;
+      if (!res.ok) {
+        if (res.status === 401) {
+          clearInvalidSession();
+        }
+        return;
       }
-      return;
-    }
-    const nextState = res.data.state ?? res.data;
-    if (!Array.isArray(nextState.apps)) return;
-    setAdm((prev) => {
-      const merged: AdminState = stripHardcodedSampleMentors({
-        ...prev,
-        ...nextState,
-        v: nextState.v ?? prev.v ?? 8,
+      const nextState = res.data.state ?? res.data;
+      if (!Array.isArray(nextState.apps)) return;
+      setAdm((prev) => {
+        const merged: AdminState = stripHardcodedSampleMentors({
+          ...prev,
+          ...nextState,
+          v: nextState.v ?? prev.v ?? 8,
+        });
+        if (areAdminStatesEqual(prev, merged)) {
+          return prev;
+        }
+        try {
+          localStorage.setItem(STORE_KEY, JSON.stringify(merged));
+        } catch {
+          return merged;
+        }
+        return merged;
       });
-      try {
-        localStorage.setItem(STORE_KEY, JSON.stringify(merged));
-      } catch {
-        // ignore
-      }
-      return merged;
     });
   }, [clearInvalidSession]);
 
@@ -265,6 +278,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = () => {
+    refreshRunnerRef.current.reset();
     if (sessionUid) logAudit('Signed out');
     setSessionUid(null);
     setApiToken(null);
