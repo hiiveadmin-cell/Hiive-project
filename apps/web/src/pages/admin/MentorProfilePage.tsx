@@ -7,6 +7,7 @@ import { Ic } from '../../components/Icons';
 import { PageTransition } from '../../components/MotionPrimitives';
 import { apiFetch, hasApiBackend } from '../../lib/api';
 import { openStoredMediaFile, resolveDisplayFileName } from '../../lib/mediaFiles';
+import { getPortalBasePrefix } from '../../lib/portalRoutes';
 import {
   formatAppliedBadge,
   formatGenderLabel,
@@ -47,13 +48,16 @@ export function MentorProfilePage() {
       <AdminShell title="Mentor profile">
         <div className="adm-panel">
           <p>Mentor record was not found.</p>
-          <Link to="/admin/mentors" className="btn btn-s btn-sm">
+          <Link to={user ? `${getPortalBasePrefix(user.role)}/mentors` : '/admin/login'} className="btn btn-s btn-sm">
             ← Back to mentors
           </Link>
         </div>
       </AdminShell>
     );
   }
+
+  const portalBase = getPortalBasePrefix(user.role);
+  const canOpenAppDetail = user.role === 'admin' || user.role === 'superadmin';
 
   const assignedTeams = getMentorAssignedTeams(mentor.id, adm.apps, adm.sessions);
   const capacity = mentorCapacity(mentor.hours);
@@ -142,7 +146,7 @@ export function MentorProfilePage() {
       <PageTransition keyId={`mentor-profile-${mentor.id}`}>
         <div className="mpf-wrap">
           <div>
-            <Link to="/admin/mentors" className="mpf-back">
+            <Link to={`${portalBase}/mentors`} className="mpf-back">
               ← All mentors
             </Link>
           </div>
@@ -571,19 +575,29 @@ export function MentorProfilePage() {
                   </p>
                 ) : (
                   <div className="mpf-team-list">
-                    {assignedTeams.map(({ app, sessionCount }) => (
-                      <Link
-                        key={app.ref}
-                        to={`/admin/applications/${app.ref}`}
-                        className="mpf-team-card"
-                      >
-                        <strong>{app.team}</strong>
-                        <span className="mpf-team-title">{app.title}</span>
-                        <span className="mpf-team-meta">
-                          {app.ref} · {sessionCount} session{sessionCount === 1 ? '' : 's'}
-                        </span>
-                      </Link>
-                    ))}
+                    {assignedTeams.map(({ app, sessionCount }) =>
+                      canOpenAppDetail ? (
+                        <Link
+                          key={app.ref}
+                          to={`${portalBase}/applications/${app.ref}`}
+                          className="mpf-team-card"
+                        >
+                          <strong>{app.team}</strong>
+                          <span className="mpf-team-title">{app.title}</span>
+                          <span className="mpf-team-meta">
+                            {app.ref} · {sessionCount} session{sessionCount === 1 ? '' : 's'}
+                          </span>
+                        </Link>
+                      ) : (
+                        <div key={app.ref} className="mpf-team-card">
+                          <strong>{app.team}</strong>
+                          <span className="mpf-team-title">{app.title}</span>
+                          <span className="mpf-team-meta">
+                            {app.ref} · {sessionCount} session{sessionCount === 1 ? '' : 's'}
+                          </span>
+                        </div>
+                      )
+                    )}
                   </div>
                 )}
               </section>

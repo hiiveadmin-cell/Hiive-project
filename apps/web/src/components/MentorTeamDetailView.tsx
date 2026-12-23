@@ -167,7 +167,7 @@ export function MentorTeamDetailView({ app }: { app: ApplicationRecord }) {
   return (
     <AdminShell title="Application">
       <PageTransition keyId={`mentor-app-${app.ref}`}>
-        <Link to="/admin/applications" className="mt-back">
+        <Link to="/mentor/applications" className="mt-back">
           ← My teams
         </Link>
 

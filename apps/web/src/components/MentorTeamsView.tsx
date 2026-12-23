@@ -94,10 +94,10 @@ export function MentorTeamsView({ scopedApps }: { scopedApps: ApplicationRecord[
                 </p>
 
                 <div className="mt-card-actions">
-                  <Link to={`/admin/applications/${app.ref}`} className="btn btn-navy btn-sm">
+                  <Link to={`/mentor/applications/${app.ref}`} className="btn btn-navy btn-sm">
                     <Ic name="eye" size={15} /> Open team
                   </Link>
-                  <Link to={`/admin/applications/${app.ref}?focus=session`} className="btn btn-s btn-sm">
+                  <Link to={`/mentor/applications/${app.ref}?focus=session`} className="btn btn-s btn-sm">
                     <Ic name="msg" size={15} /> Log a session
                   </Link>
                 </div>

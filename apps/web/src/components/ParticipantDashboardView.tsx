@@ -132,10 +132,10 @@ export function ParticipantDashboardView() {
             </p>
           </div>
           <div className="mt-card-actions">
-            <Link to="/admin/hackathons" className="btn btn-navy btn-sm">
+            <Link to="/participant/hackathons" className="btn btn-navy btn-sm">
               <Ic name="trophy" size={15} /> View Hackathons
             </Link>
-            <Link to="/admin/personal-detail" className="btn btn-s btn-sm">
+            <Link to="/participant/personal-detail" className="btn btn-s btn-sm">
               <Ic name="users" size={15} /> Personal Detail
             </Link>
           </div>

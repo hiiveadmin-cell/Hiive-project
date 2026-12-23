@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { ROLES, hackShort } from '@hiive/shared';
 import { useApp } from '../../context/AppContext';
 import { Ic } from '../../components/Icons';
 import { PortalSidebar } from '../../components/PortalSidebar';
+import { UnauthorizedPathPage } from '../public/UnauthorizedPathPage';
 import {
-  getDefaultPortalRoute,
   getPortalSidebar,
   isMentorAccountVerified,
   isRouteAllowedForPortal,
@@ -24,12 +24,12 @@ export function AdminShell({
   const [sbOpen, setSbOpen] = useState(false);
 
   if (!user) {
-    return <Navigate to="/admin/login" replace />;
+    return <UnauthorizedPathPage requestedPath={loc.pathname} />;
   }
 
   const isMentorVerified = isMentorAccountVerified(user, adm.mentors);
   if (!isRouteAllowedForPortal(loc.pathname, user, isMentorVerified)) {
-    return <Navigate to={getDefaultPortalRoute(user, isMentorVerified)} replace />;
+    return <UnauthorizedPathPage requestedPath={loc.pathname} />;
   }
 
   const sidebarConfig = getPortalSidebar(user, isMentorVerified);

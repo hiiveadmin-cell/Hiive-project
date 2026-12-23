@@ -15,6 +15,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { apiFetch, hasApiBackend } from '../lib/api';
 import { formatPortalDate } from '../lib/mentorPortal';
+import { getDashboardPathForRole } from '../lib/portalRoutes';
 import { Ic } from './Icons';
 import '../styles/hackathonTeamManage.css';
 
@@ -331,7 +332,7 @@ export function HackathonTeamManagePanel({
             <Ic name="rocket" size={14} /> Register as a New Team
           </button>
         )}
-        <Link to="/admin/dashboard" className="btn btn-navy btn-sm">
+        <Link to={getDashboardPathForRole(user.role)} className="btn btn-navy btn-sm">
           <Ic name="home" size={14} /> Open Participant Dashboard
         </Link>
         <Link to={`/hackathons/${app.hack}/results`} className="btn btn-s btn-sm">

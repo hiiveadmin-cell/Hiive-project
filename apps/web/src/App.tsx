@@ -27,6 +27,8 @@ import { SchedulePage } from './pages/admin/SchedulePage';
 import { ResultsPage } from './pages/admin/ResultsPage';
 import { TeamAccessPage } from './pages/admin/TeamAccessPage';
 import { AuditLogPage } from './pages/admin/AuditLogPage';
+import { UnauthorizedPathPage } from './pages/public/UnauthorizedPathPage';
+import { RoleRouteGuard } from './components/RoleRouteGuard';
 
 function WithPublic({ element }: { element: React.ReactNode }) {
   return <PublicLayout>{element}</PublicLayout>;
@@ -39,7 +41,6 @@ export function App() {
         <HashRouter>
           <AnimatePresence mode="wait">
             <Routes>
-              {/* Public Routes */}
               <Route path="/" element={<WithPublic element={<HomePage />} />} />
               <Route path="/about" element={<WithPublic element={<AboutPage />} />} />
               <Route path="/domains/:key" element={<WithPublic element={<DomainPage />} />} />
@@ -49,7 +50,6 @@ export function App() {
               <Route path="/visit" element={<WithPublic element={<VisitPage />} />} />
               <Route path="/grievance" element={<WithPublic element={<GrievancePage />} />} />
 
-              {/* Hackathons & Guide */}
               <Route path="/hackathons" element={<WithPublic element={<HackathonPage />} />} />
               <Route path="/hackathons/results" element={<WithPublic element={<HackathonPage defaultTab="results" />} />} />
               <Route path="/hackathons/biodegradable-packaging/guide" element={<WithPublic element={<ParticipantGuidePage />} />} />
@@ -57,24 +57,121 @@ export function App() {
               <Route path="/hackathons/:id/:tab" element={<WithPublic element={<HackathonPage />} />} />
               <Route path="/hackathons/:id" element={<WithPublic element={<HackathonPage />} />} />
 
-              {/* Admin / Jury / Mentor / Partner / Superadmin Console */}
-              <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
               <Route path="/admin/login" element={<AdminLoginPage />} />
               <Route path="/admin/signup" element={<AdminSignupPage />} />
-              <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
-              <Route path="/admin/applications" element={<ApplicationsPage />} />
-              <Route path="/admin/applications/:ref" element={<ApplicationDetailPage />} />
-              <Route path="/admin/mentors" element={<MentorsPage />} />
-              <Route path="/admin/mentors/:id" element={<MentorProfilePage />} />
-              <Route path="/admin/personal-details" element={<MentorPersonalDetailsPage />} />
-              <Route path="/admin/hackathons" element={<ParticipantHackathonsPage />} />
-              <Route path="/admin/personal-detail" element={<ParticipantPersonalDetailPage />} />
-              <Route path="/admin/schedule" element={<SchedulePage />} />
-              <Route path="/admin/results" element={<ResultsPage />} />
-              <Route path="/admin/team" element={<TeamAccessPage />} />
-              <Route path="/admin/audit" element={<AuditLogPage />} />
 
-              <Route path="*" element={<Navigate to="/" replace />} />
+              <Route path="/participant" element={<Navigate to="/participant/dashboard" replace />} />
+              <Route
+                path="/participant/dashboard"
+                element={<RoleRouteGuard allowedRoles={['participant']}><AdminDashboardPage /></RoleRouteGuard>}
+              />
+              <Route
+                path="/participant/hackathons"
+                element={<RoleRouteGuard allowedRoles={['participant']}><ParticipantHackathonsPage /></RoleRouteGuard>}
+              />
+              <Route
+                path="/participant/personal-detail"
+                element={<RoleRouteGuard allowedRoles={['participant']}><ParticipantPersonalDetailPage /></RoleRouteGuard>}
+              />
+
+              <Route path="/mentor" element={<Navigate to="/mentor/dashboard" replace />} />
+              <Route
+                path="/mentor/dashboard"
+                element={<RoleRouteGuard allowedRoles={['mentor']}><AdminDashboardPage /></RoleRouteGuard>}
+              />
+              <Route
+                path="/mentor/applications"
+                element={<RoleRouteGuard allowedRoles={['mentor']}><ApplicationsPage /></RoleRouteGuard>}
+              />
+              <Route
+                path="/mentor/applications/:ref"
+                element={<RoleRouteGuard allowedRoles={['mentor']}><ApplicationDetailPage /></RoleRouteGuard>}
+              />
+              <Route
+                path="/mentor/personal-details"
+                element={<RoleRouteGuard allowedRoles={['mentor']}><MentorPersonalDetailsPage /></RoleRouteGuard>}
+              />
+
+              <Route path="/jury" element={<Navigate to="/jury/dashboard" replace />} />
+              <Route
+                path="/jury/dashboard"
+                element={<RoleRouteGuard allowedRoles={['jury']}><AdminDashboardPage /></RoleRouteGuard>}
+              />
+              <Route
+                path="/jury/applications"
+                element={<RoleRouteGuard allowedRoles={['jury']}><ApplicationsPage /></RoleRouteGuard>}
+              />
+              <Route
+                path="/jury/applications/:ref"
+                element={<RoleRouteGuard allowedRoles={['jury']}><ApplicationDetailPage /></RoleRouteGuard>}
+              />
+              <Route
+                path="/jury/schedule"
+                element={<RoleRouteGuard allowedRoles={['jury']}><SchedulePage /></RoleRouteGuard>}
+              />
+              <Route
+                path="/jury/results"
+                element={<RoleRouteGuard allowedRoles={['jury']}><ResultsPage /></RoleRouteGuard>}
+              />
+
+              <Route path="/partner" element={<Navigate to="/partner/dashboard" replace />} />
+              <Route
+                path="/partner/dashboard"
+                element={<RoleRouteGuard allowedRoles={['partner']}><AdminDashboardPage /></RoleRouteGuard>}
+              />
+              <Route
+                path="/partner/mentors"
+                element={<RoleRouteGuard allowedRoles={['partner']}><MentorsPage /></RoleRouteGuard>}
+              />
+              <Route
+                path="/partner/mentors/:id"
+                element={<RoleRouteGuard allowedRoles={['partner']}><MentorProfilePage /></RoleRouteGuard>}
+              />
+
+              <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
+              <Route
+                path="/admin/dashboard"
+                element={<RoleRouteGuard allowedRoles={['admin', 'superadmin']}><AdminDashboardPage /></RoleRouteGuard>}
+              />
+              <Route
+                path="/admin/applications"
+                element={<RoleRouteGuard allowedRoles={['admin', 'superadmin']}><ApplicationsPage /></RoleRouteGuard>}
+              />
+              <Route
+                path="/admin/applications/:ref"
+                element={<RoleRouteGuard allowedRoles={['admin', 'superadmin']}><ApplicationDetailPage /></RoleRouteGuard>}
+              />
+              <Route
+                path="/admin/mentors"
+                element={<RoleRouteGuard allowedRoles={['admin', 'superadmin']}><MentorsPage /></RoleRouteGuard>}
+              />
+              <Route
+                path="/admin/mentors/:id"
+                element={<RoleRouteGuard allowedRoles={['admin', 'superadmin']}><MentorProfilePage /></RoleRouteGuard>}
+              />
+              <Route
+                path="/admin/schedule"
+                element={<RoleRouteGuard allowedRoles={['admin', 'superadmin']}><SchedulePage /></RoleRouteGuard>}
+              />
+              <Route
+                path="/admin/results"
+                element={<RoleRouteGuard allowedRoles={['admin', 'superadmin']}><ResultsPage /></RoleRouteGuard>}
+              />
+              <Route
+                path="/admin/team"
+                element={<RoleRouteGuard allowedRoles={['superadmin']}><TeamAccessPage /></RoleRouteGuard>}
+              />
+              <Route
+                path="/admin/audit"
+                element={<RoleRouteGuard allowedRoles={['admin', 'superadmin']}><AuditLogPage /></RoleRouteGuard>}
+              />
+
+              <Route path="/participant/*" element={<UnauthorizedPathPage />} />
+              <Route path="/mentor/*" element={<UnauthorizedPathPage />} />
+              <Route path="/jury/*" element={<UnauthorizedPathPage />} />
+              <Route path="/partner/*" element={<UnauthorizedPathPage />} />
+              <Route path="/admin/*" element={<UnauthorizedPathPage />} />
+              <Route path="*" element={<UnauthorizedPathPage />} />
             </Routes>
           </AnimatePresence>
         </HashRouter>

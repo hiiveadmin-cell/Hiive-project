@@ -6,6 +6,7 @@ import { AdminShell } from './AdminShell';
 import { Ic } from '../../components/Icons';
 import { PageTransition } from '../../components/MotionPrimitives';
 import { apiFetch, hasApiBackend } from '../../lib/api';
+import { getPortalBasePrefix } from '../../lib/portalRoutes';
 
 export function MentorsPage() {
   const { user, adm, updateAdm, logAudit, refreshAdminState } = useApp();
@@ -19,6 +20,7 @@ export function MentorsPage() {
   if (!user) return null;
 
   const list = adm.mentors.filter((m) => stF === 'all' || m.status === stF);
+  const portalBase = getPortalBasePrefix(user.role);
 
   const decideMentor = async (id: string, status: 'approved' | 'rejected' | 'pending') => {
     const mObj = adm.mentors.find((m) => m.id === id);
@@ -117,7 +119,7 @@ export function MentorsPage() {
                     <tr key={m.id}>
                       <td>
                         <Link
-                          to={`/admin/mentors/${m.id}`}
+                          to={`${portalBase}/mentors/${m.id}`}
                           style={{ fontWeight: 700, color: 'var(--navy)', textDecoration: 'none' }}
                         >
                           {m.sal} {m.name}
@@ -133,7 +135,7 @@ export function MentorsPage() {
                       <td><span className={`pill ${st[1]}`}>{st[0]}</span></td>
                       <td>
                         <div className="hcard-act">
-                          <Link to={`/admin/mentors/${m.id}`} className="btn btn-s btn-sm">
+                          <Link to={`${portalBase}/mentors/${m.id}`} className="btn btn-s btn-sm">
                             Open
                           </Link>
                           {can('approveMentor', user) && (

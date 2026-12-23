@@ -16,8 +16,8 @@ export function PortalSidebar({
 
   const isNavActive = (to: string) =>
     loc.pathname === to ||
-    (to === '/admin/applications' && loc.pathname.startsWith('/admin/applications/')) ||
-    (to === '/admin/mentors' && loc.pathname.startsWith('/admin/mentors/'));
+    (to.endsWith('/applications') && loc.pathname.startsWith(`${to}/`)) ||
+    (to.endsWith('/mentors') && loc.pathname.startsWith(`${to}/`));
 
   return (
     <aside className={`adm-sb${open ? ' open' : ''}`}>

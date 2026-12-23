@@ -33,6 +33,7 @@ import { Ic } from '../../components/Icons';
 import { InlineAuthCard } from '../../components/InlineAuthCard';
 import { PageTransition } from '../../components/MotionPrimitives';
 import { apiFetch, hasApiBackend } from '../../lib/api';
+import { getDashboardPathForRole } from '../../lib/portalRoutes';
 import { uploadSubmissionFile } from '../../lib/upload';
 import '../../styles/hackathonTeamManage.css';
 import {
@@ -1198,7 +1199,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                         {L('Submit another application', 'नवीन अर्ज भरा')}
                       </button>
                       <Link
-                        to={user?.role === 'participant' ? '/admin/dashboard' : '/admin/applications'}
+                        to={user ? getDashboardPathForRole(user.role) : '/admin/login'}
                         className="btn btn-navy btn-sm"
                       >
                         {user?.role === 'participant'

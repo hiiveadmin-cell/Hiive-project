@@ -16,6 +16,7 @@ import { apiFetch, hasApiBackend } from '../../lib/api';
 import { Ic } from '../../components/Icons';
 import { MentorTeamsView } from '../../components/MentorTeamsView';
 import { PageTransition } from '../../components/MotionPrimitives';
+import { getPortalBasePrefix } from '../../lib/portalRoutes';
 
 function formatRegistrationDateTime(raw: string): { date: string; time: string } {
   if (!raw) return { date: '—', time: '' };
@@ -79,6 +80,7 @@ export function ApplicationsPage() {
   if (!user) return null;
 
   const isJuryHiddenAvg = user.role === 'jury';
+  const portalBase = getPortalBasePrefix(user.role);
 
   const exportCsv = () => {
     const hdr = ['Ref', 'Registered At', 'Hackathon', 'Team', 'Title', 'Category', 'District', 'Status', 'JuryScores', 'AvgScore'];
@@ -251,7 +253,7 @@ export function ApplicationsPage() {
                         {showAvg && sc.avg !== null ? ` · Avg ${sc.avg}` : isJuryHiddenAvg ? ' · Avg hidden' : ''}
                       </td>
                       <td>
-                        <Link to={`/admin/applications/${a.ref}`} className="btn btn-s btn-sm">
+                        <Link to={`${portalBase}/applications/${a.ref}`} className="btn btn-s btn-sm">
                           Open
                         </Link>
                       </td>

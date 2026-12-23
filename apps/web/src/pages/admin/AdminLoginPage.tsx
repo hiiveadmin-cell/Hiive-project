@@ -3,17 +3,19 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
 import { HiiveMark, Ic } from '../../components/Icons';
 import { PageTransition } from '../../components/MotionPrimitives';
-import { setApiToken } from '../../lib/api';
+import { apiFetch, hasApiBackend, setApiToken } from '../../lib/api';
 import { authenticateWithPassword } from '../../lib/authLogin';
-import type { AdminUser } from '@hiive/shared';
+import { resolvePostAuthPath } from '../../lib/portalRoutes';
+import type { MentorRecord } from '@hiive/shared';
 
 export function AdminLoginPage() {
-  const { user, signInDemo, verifyCredentials, expired, L } = useApp();
+  const { adm, user, signInDemo, verifyCredentials, expired, L } = useApp();
   const nav = useNavigate();
   const [sp] = useSearchParams();
   const rawNext = sp.get('next');
   const safeNext = rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : null;
-  const postLoginPath = (_role?: AdminUser['role']) => safeNext || '/admin/dashboard';
+  const postLoginPath = (targetUser: NonNullable<typeof user>, mentors = adm.mentors) =>
+    resolvePostAuthPath(targetUser, safeNext, mentors);
 
   const [identifier, setIdentifier] = useState('');
   const [pass, setPass] = useState('');
@@ -22,11 +24,12 @@ export function AdminLoginPage() {
   const [err, setErr] = useState('');
   const [failCount, setFailCount] = useState(0);
   const [lockUntil, setLockUntil] = useState(0);
+  const [loginRedirect, setLoginRedirect] = useState<string | null>(null);
 
   const isLocked = Date.now() < lockUntil;
 
   if (user) {
-    return <Navigate to={postLoginPath(user.role)} replace />;
+    return <Navigate to={loginRedirect || postLoginPath(user)} replace />;
   }
 
   const submitCreds = async (e: React.FormEvent) => {
@@ -59,11 +62,20 @@ export function AdminLoginPage() {
       }
 
       setFailCount(0);
+      let mentorsForRoute = adm.mentors;
       if (authRes.token) {
         setApiToken(authRes.token);
+        if (authRes.user.role === 'mentor' && hasApiBackend()) {
+          const stateRes = await apiFetch<{ mentors?: MentorRecord[] }>('/admin/state');
+          if (stateRes.ok && Array.isArray(stateRes.data.mentors)) {
+            mentorsForRoute = stateRes.data.mentors;
+          }
+        }
       }
+      const nextTarget = postLoginPath(authRes.user, mentorsForRoute);
+      setLoginRedirect(nextTarget);
       signInDemo(authRes.user.id, authRes.user);
-      nav(postLoginPath(authRes.user.role));
+      nav(nextTarget, { replace: true });
     } finally {
       setLoading(false);
     }

@@ -23,6 +23,7 @@ import { AdminShell } from './AdminShell';
 import { Ic } from '../../components/Icons';
 import { MentorTeamDetailView } from '../../components/MentorTeamDetailView';
 import { AnimatedBar, PageTransition } from '../../components/MotionPrimitives';
+import { getPortalBasePrefix } from '../../lib/portalRoutes';
 
 export function ApplicationDetailPage() {
   const { ref = '' } = useParams();
@@ -74,7 +75,7 @@ export function ApplicationDetailPage() {
       <AdminShell title="Application not found">
         <div className="adm-panel">
           <p>Application <code>{ref}</code> was not found.</p>
-          <Link to="/admin/applications" className="btn btn-p btn-sm">← Back to applications</Link>
+          <Link to={user ? `${getPortalBasePrefix(user.role)}/applications` : '/admin/login'} className="btn btn-p btn-sm">← Back to applications</Link>
         </div>
       </AdminShell>
     );
@@ -203,7 +204,7 @@ export function ApplicationDetailPage() {
     <AdminShell title={`${app.team} · ${app.ref}`}>
       <PageTransition keyId={`app-${app.ref}`}>
         <div className="adm-toolbar">
-          <Link to="/admin/applications" className="btn btn-s btn-sm">← All applications</Link>
+          <Link to={`${getPortalBasePrefix(user.role)}/applications`} className="btn btn-s btn-sm">← All applications</Link>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
             <span className={`pill ${st[1]}`}>{st[0]}</span>
             <span className="muted">{hackEn(app.hack)}</span>
