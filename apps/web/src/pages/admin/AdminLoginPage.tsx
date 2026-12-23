@@ -5,6 +5,7 @@ import { HiiveMark, Ic } from '../../components/Icons';
 import { PageTransition } from '../../components/MotionPrimitives';
 import { setApiToken } from '../../lib/api';
 import { authenticateWithPassword } from '../../lib/authLogin';
+import { homeFor } from '../../components/RequireRole';
 import type { AdminUser } from '@hiive/shared';
 
 export function AdminLoginPage() {
@@ -14,7 +15,7 @@ export function AdminLoginPage() {
   const rawNext = sp.get('next');
   const safeNext = rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : null;
   const postLoginPath = (role?: AdminUser['role']) =>
-    safeNext || (role === 'participant' ? '/hackathons/biodegradable-packaging/register' : '/admin/dashboard');
+    safeNext || (role ? homeFor(role) : '/dashboard');
 
   const [identifier, setIdentifier] = useState('');
   const [pass, setPass] = useState('');

@@ -1,7 +1,9 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AnimatePresence, MotionConfig } from 'framer-motion';
+import type { UserRole } from '@hiive/shared';
 import { AppProvider } from './context/AppContext';
 import { PublicLayout } from './components/PublicLayout';
+import { RequireRole, RoleHome } from './components/RequireRole';
 import { HomePage } from './pages/public/HomePage';
 import { DomainPage } from './pages/public/DomainPage';
 import { AboutPage } from './pages/public/AboutPage';
@@ -23,6 +25,13 @@ import { SchedulePage } from './pages/admin/SchedulePage';
 import { ResultsPage } from './pages/admin/ResultsPage';
 import { TeamAccessPage } from './pages/admin/TeamAccessPage';
 import { AuditLogPage } from './pages/admin/AuditLogPage';
+
+const ADMINS: UserRole[] = ['superadmin', 'admin'];
+const REVIEWERS: UserRole[] = ['superadmin', 'admin', 'jury', 'partner'];
+
+const guard = (allow: UserRole[], page: React.ReactNode) => (
+  <RequireRole allow={allow}>{page}</RequireRole>
+);
 
 function WithPublic({ element }: { element: React.ReactNode }) {
   return <PublicLayout>{element}</PublicLayout>;
@@ -53,18 +62,34 @@ export function App() {
               <Route path="/hackathons/:id/:tab" element={<WithPublic element={<HackathonPage />} />} />
               <Route path="/hackathons/:id" element={<WithPublic element={<HackathonPage />} />} />
 
-              {/* Admin / Jury / Mentor / Partner / Superadmin Console */}
-              <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
+              {/* Login / Signup */}
               <Route path="/admin/login" element={<AdminLoginPage />} />
               <Route path="/admin/signup" element={<AdminSignupPage />} />
-              <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
-              <Route path="/admin/applications" element={<ApplicationsPage />} />
-              <Route path="/admin/applications/:ref" element={<ApplicationDetailPage />} />
-              <Route path="/admin/mentors" element={<MentorsPage />} />
-              <Route path="/admin/schedule" element={<SchedulePage />} />
-              <Route path="/admin/results" element={<ResultsPage />} />
-              <Route path="/admin/team" element={<TeamAccessPage />} />
-              <Route path="/admin/audit" element={<AuditLogPage />} />
+              <Route path="/dashboard" element={<RoleHome />} />
+              <Route path="/admin" element={<RoleHome />} />
+
+              {/* Protected Routes */}
+              <Route path="/admin/dashboard" element={guard(ADMINS, <AdminDashboardPage />)} />
+              <Route path="/admin/applications" element={guard(REVIEWERS, <ApplicationsPage />)} />
+              <Route path="/admin/applications/:ref" element={guard(REVIEWERS, <ApplicationDetailPage />)} />
+              <Route path="/admin/mentors" element={guard(ADMINS, <MentorsPage />)} />
+              <Route path="/admin/schedule" element={guard([...ADMINS, 'jury'], <SchedulePage />)} />
+              <Route path="/admin/results" element={guard(REVIEWERS, <ResultsPage />)} />
+              <Route path="/admin/team" element={guard(ADMINS, <TeamAccessPage />)} />
+              <Route path="/admin/audit" element={guard(ADMINS, <AuditLogPage />)} />
+
+              <Route path="/jury/dashboard" element={guard(['jury'], <AdminDashboardPage />)} />
+              <Route path="/partner/dashboard" element={guard(['partner'], <AdminDashboardPage />)} />
+              <Route path="/mentor/dashboard" element={guard(['mentor'], <AdminDashboardPage />)} />
+              <Route
+                path="/participant/dashboard"
+                element={guard(['participant'],
+                  <div style={{ padding: 40 }}>
+                    <h2>Participant Dashboard</h2>
+                    <a href="#/hackathons/biodegradable-packaging/register">Register for the challenge</a>
+                  </div>
+                )}
+              />
 
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
