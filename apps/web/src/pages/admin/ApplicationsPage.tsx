@@ -5,8 +5,10 @@ import {
   HACKS,
   can,
   computeAppScore,
+  getTeamInviteSummary,
   hackShort,
   inScope,
+  isRegistrationComplete,
 } from '@hiive/shared';
 import { useApp } from '../../context/AppContext';
 import { AdminShell } from './AdminShell';
@@ -52,6 +54,7 @@ export function ApplicationsPage() {
   const [stF, setStF] = useState('all');
   const [catF, setCatF] = useState('all');
   const [q, setQ] = useState('');
+  const [screenErr, setScreenErr] = useState('');
 
   const scoped = useMemo(() => {
     if (!user) return [];
@@ -106,14 +109,24 @@ export function ApplicationsPage() {
     logAudit('Exported applications CSV', `${scoped.length} rows`);
   };
 
-  const bulkApproveSubmitted = () => {
-    const submittedRefs = scoped.filter((a) => a.status === 'submitted').map((a) => a.ref);
-    if (!submittedRefs.length) return;
+  const bulkApproveSubmitted = async () => {
+    setScreenErr('');
+    const submittedRefs = scoped
+      .filter((a) => a.status === 'submitted' && isRegistrationComplete(a))
+      .map((a) => a.ref);
+    if (!submittedRefs.length) {
+      setScreenErr('No submitted applications have complete team member invite acceptance yet.');
+      return;
+    }
     if (hasApiBackend()) {
-      void apiFetch('/admin/apps/bulk-screen', {
+      const res = await apiFetch('/admin/apps/bulk-screen', {
         method: 'POST',
         body: JSON.stringify({ refs: submittedRefs, status: 'eligible', note: 'Bulk screened eligible' }),
       });
+      if (!res.ok) {
+        setScreenErr(res.error || 'Bulk screening failed.');
+        return;
+      }
     }
     updateAdm((prev) => ({
       ...prev,
@@ -167,9 +180,9 @@ export function ApplicationsPage() {
           </div>
 
           <div className="hcard-act">
-            {can('screen', user) && scoped.some((a) => a.status === 'submitted') && (
-              <button type="button" className="btn btn-p btn-sm" onClick={bulkApproveSubmitted}>
-                Mark awaiting eligible ({scoped.filter((a) => a.status === 'submitted').length})
+            {can('screen', user) && scoped.some((a) => a.status === 'submitted' && isRegistrationComplete(a)) && (
+              <button type="button" className="btn btn-p btn-sm" onClick={() => void bulkApproveSubmitted()}>
+                Mark awaiting eligible ({scoped.filter((a) => a.status === 'submitted' && isRegistrationComplete(a)).length})
               </button>
             )}
             {can('export', user) && (
@@ -179,6 +192,8 @@ export function ApplicationsPage() {
             )}
           </div>
         </div>
+
+        {screenErr && <div className="adm-banner err" style={{ marginBottom: 12 }}>{screenErr}</div>}
 
         <div className="adm-panel">
           <div className="adm-table-wrap">
@@ -203,6 +218,7 @@ export function ApplicationsPage() {
                   const myScore = adm.scores[a.ref]?.[user.id];
                   const showAvg = !isJuryHiddenAvg || myScore?.state === 'submitted';
                   const regAt = formatRegistrationDateTime(a.submitted);
+                  const inv = getTeamInviteSummary(a);
 
                   return (
                     <tr key={a.ref}>
@@ -218,7 +234,18 @@ export function ApplicationsPage() {
                       <td>{hackShort(a.hack)}</td>
                       <td>{a.cat}</td>
                       <td>{a.dist}</td>
-                      <td><span className={`pill ${st[1]}`}>{st[0]}</span></td>
+                      <td>
+                        <span className={`pill ${st[1]}`}>{st[0]}</span>
+                        {(a.members.length > 1 || inv.status !== 'complete') && (
+                          <div className="muted" style={{ fontSize: 11.5, marginTop: 4 }}>
+                            {inv.status === 'complete'
+                              ? 'Final Submission'
+                              : inv.status === 'declined'
+                                ? 'Verification declined'
+                                : `Pending verification (${inv.accepted}/${inv.total})`}
+                          </div>
+                        )}
+                      </td>
                       <td>
                         {sc.n} scored
                         {showAvg && sc.avg !== null ? ` · Avg ${sc.avg}` : isJuryHiddenAvg ? ' · Avg hidden' : ''}

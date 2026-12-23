@@ -2,6 +2,7 @@ import {
   ADM_REQ_EVAL,
   APP_ST,
   computeAppScore,
+  getTeamInviteSummary,
   mentorCapacity,
   type AdminState,
   type AdminUser,
@@ -94,12 +95,40 @@ export function getTeamProgressSummary(app: ApplicationRecord, adm: AdminState):
     ? `${sessions.length} session${sessions.length > 1 ? 's' : ''} · last ${formatPortalDate(sessions[0].date)}`
     : 'No sessions yet';
 
+  const inviteSummary = getTeamInviteSummary(app);
+  const regComplete = inviteSummary.status === 'complete';
+  const registeredState: TeamMilestone['state'] =
+    inviteSummary.declined > 0 ? 'bad' : regComplete ? 'done' : 'pending';
+  const registeredSub =
+    inviteSummary.declined > 0
+      ? `${inviteSummary.accepted}/${inviteSummary.total} verified · ${inviteSummary.declined} declined`
+      : regComplete
+        ? `Final Submission · ${formatPortalDate(app.submitted)}`
+        : `${inviteSummary.accepted}/${inviteSummary.total} verified · Pending`;
+
+  const resolvedStatusLabel =
+    app.status === 'submitted'
+      ? inviteSummary.declined > 0
+        ? 'Verification declined'
+        : regComplete
+          ? 'Final Submission'
+          : `Pending verification (${inviteSummary.accepted}/${inviteSummary.total})`
+      : statusDisplay.label;
+  const resolvedStatusTone =
+    app.status === 'submitted'
+      ? inviteSummary.declined > 0
+        ? 'bad'
+        : regComplete
+          ? 'open'
+          : 'soon'
+      : statusDisplay.tone;
+
   const milestones: TeamMilestone[] = [
     {
       key: 'registered',
       label: 'Registered',
-      sub: formatPortalDate(app.submitted),
-      state: 'done',
+      sub: registeredSub,
+      state: registeredState,
     },
     {
       key: 'screening',
@@ -131,8 +160,8 @@ export function getTeamProgressSummary(app: ApplicationRecord, adm: AdminState):
   return {
     percent: Math.round((doneCount / milestones.length) * 100),
     milestones,
-    statusLabel: statusDisplay.label,
-    statusTone: statusDisplay.tone,
+    statusLabel: resolvedStatusLabel,
+    statusTone: resolvedStatusTone,
   };
 }
 

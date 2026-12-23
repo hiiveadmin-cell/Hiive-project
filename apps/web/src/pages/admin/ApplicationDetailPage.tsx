@@ -13,7 +13,10 @@ import {
   can,
   computeAppScore,
   critTotal,
+  getMemberInviteStatus,
+  getTeamInviteSummary,
   hackEn,
+  isRegistrationComplete,
 } from '@hiive/shared';
 import { useApp } from '../../context/AppContext';
 import { AdminShell } from './AdminShell';
@@ -56,6 +59,7 @@ export function ApplicationDetailPage() {
   const [sNext, setSNext] = useState('');
   const [assignMid, setAssignMid] = useState('');
   const [fileErr, setFileErr] = useState('');
+  const [screenErr, setScreenErr] = useState('');
 
   const openStoredFile = async (storagePath: string) => {
     setFileErr('');
@@ -82,14 +86,21 @@ export function ApplicationDetailPage() {
 
   const st = APP_ST[app.status] || [app.status, 'mute'];
   const checks = autoChecks(app);
+  const inviteSummary = getTeamInviteSummary(app);
+  const registrationComplete = isRegistrationComplete(app);
   const scSummary = computeAppScore(app.hack, adm.scores[app.ref]);
   const allAppScores = Object.entries(adm.scores[app.ref] || {});
   const myScore = adm.scores[app.ref]?.[user.id];
   const hiddenForJury = user.role === 'jury' && myScore?.state !== 'submitted';
 
-  const markStatus = (status: 'eligible' | 'ineligible') => {
+  const markStatus = async (status: 'eligible' | 'ineligible') => {
+    setScreenErr('');
+    if (status === 'eligible' && !registrationComplete) {
+      setScreenErr('Cannot mark eligible until all added team members accept their invite.');
+      return;
+    }
     if (hasApiBackend()) {
-      void apiFetch(`/admin/apps/${app.ref}/screen`, {
+      const res = await apiFetch(`/admin/apps/${app.ref}/screen`, {
         method: 'POST',
         body: JSON.stringify({
           status,
@@ -97,6 +108,10 @@ export function ApplicationDetailPage() {
           note: status === 'ineligible' ? ineligNote : 'Verified eligible',
         }),
       });
+      if (!res.ok) {
+        setScreenErr(res.error || 'Failed to update screening status.');
+        return;
+      }
     }
     updateAdm((prev) => ({
       ...prev,
@@ -253,13 +268,28 @@ export function ApplicationDetailPage() {
                 </div>
               )}
 
+              {!registrationComplete && (
+                <div className="adm-banner warn" style={{ marginTop: 12 }}>
+                  {inviteSummary.declined > 0
+                    ? `Not Final Submission: ${inviteSummary.declined} invited team member(s) declined.`
+                    : `Not Final Submission yet: ${inviteSummary.accepted} of ${inviteSummary.total} team members verified.`}
+                </div>
+              )}
+
+              {screenErr && (
+                <div className="adm-banner err" style={{ marginTop: 10 }}>
+                  {screenErr}
+                </div>
+              )}
+
               {can('screen', user) && (
                 <div style={{ marginTop: 16, borderTop: '1px solid var(--ln)', paddingTop: 14 }}>
                   <div className="hcard-act">
                     <button
                       type="button"
                       className="btn btn-p btn-sm"
-                      onClick={() => markStatus('eligible')}
+                      disabled={!registrationComplete}
+                      onClick={() => void markStatus('eligible')}
                     >
                       <Ic name="check" size={14} /> Mark Eligible for Jury
                     </button>
@@ -278,7 +308,7 @@ export function ApplicationDetailPage() {
                     type="button"
                     className="btn btn-s btn-sm"
                     style={{ marginTop: 8, color: '#B42318' }}
-                    onClick={() => markStatus('ineligible')}
+                    onClick={() => void markStatus('ineligible')}
                   >
                     Mark Ineligible
                   </button>
@@ -291,40 +321,54 @@ export function ApplicationDetailPage() {
         {tab === 'team' && (
           <div className="adm-panel">
             <h3>
-              Team Members {!canSeePii && <span className="pill mute">Personal contact masked for {user.role}</span>}
+              Team Members{' '}
+              <span className={`pill ${registrationComplete ? 'open' : inviteSummary.declined > 0 ? 'bad' : 'soon'}`}>
+                {registrationComplete
+                  ? `Final Submission (${inviteSummary.accepted}/${inviteSummary.total} verified)`
+                  : `Pending verification (${inviteSummary.accepted}/${inviteSummary.total})`}
+              </span>{' '}
+              {!canSeePii && <span className="pill mute">Personal contact masked for {user.role}</span>}
             </h3>
             {fileErr && <div className="adm-banner err" style={{ marginTop: 10 }}>{fileErr}</div>}
             <div className="adm-table-wrap" style={{ marginTop: 12 }}>
               <table className="adm-table">
                 <thead>
-                  <tr><th>Name</th><th>Role</th><th>Organisation</th><th>Email / Mobile</th><th>Gov ID</th></tr>
+                  <tr><th>Name</th><th>Role</th><th>Organisation</th><th>Email / Mobile</th><th>Invite</th><th>Gov ID</th></tr>
                 </thead>
                 <tbody>
-                  {app.members.map((m, i) => (
-                    <tr key={i}>
-                      <td><strong>{m.name}</strong> {m.lead ? <span className="pill open">Lead</span> : ''}</td>
-                      <td>{m.role}</td>
-                      <td>{m.org}</td>
-                      <td>
-                        {canSeePii ? `${m.email} · ${m.mobile}` : '•••@••• (Masked)'}
-                      </td>
-                      <td>
-                        {m.idt.toUpperCase()} · {m.idf ? 'Uploaded' : 'Missing'}
-                        {canSeePii && m.idf && m.idf.includes('/') && (
-                          <>
-                            {' '}
-                            <button
-                              type="button"
-                              className="btn btn-s btn-sm"
-                              onClick={() => void openStoredFile(m.idf)}
-                            >
-                              View ID
-                            </button>
-                          </>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                  {app.members.map((m, i) => {
+                    const invSt = getMemberInviteStatus(m, app);
+                    return (
+                      <tr key={i}>
+                        <td><strong>{m.name}</strong> {m.lead ? <span className="pill open">Lead</span> : ''}</td>
+                        <td>{m.role}</td>
+                        <td>{m.org}</td>
+                        <td>
+                          {canSeePii ? `${m.email} · ${m.mobile}` : '•••@••• (Masked)'}
+                        </td>
+                        <td>
+                          <span className={`pill ${invSt === 'accepted' ? 'open' : invSt === 'declined' ? 'bad' : 'soon'}`}>
+                            {m.lead ? 'Lead · Verified' : invSt === 'accepted' ? 'Verified' : invSt === 'declined' ? 'Declined' : 'Pending'}
+                          </span>
+                        </td>
+                        <td>
+                          {m.idt.toUpperCase()} · {m.idf ? 'Uploaded' : 'Missing'}
+                          {canSeePii && m.idf && m.idf.includes('/') && (
+                            <>
+                              {' '}
+                              <button
+                                type="button"
+                                className="btn btn-s btn-sm"
+                                onClick={() => void openStoredFile(m.idf)}
+                              >
+                                View ID
+                              </button>
+                            </>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

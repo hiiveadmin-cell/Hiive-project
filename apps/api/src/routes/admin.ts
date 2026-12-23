@@ -1,18 +1,28 @@
 import { Router } from 'express';
 import {
   ADM_REQ_EVAL,
+  addTeamMemberToApplication,
+  applyInviteResponse,
   can,
   computeAppScore,
   critTotal,
   EVAL_ST,
   hackShort,
   inScope,
+  isRegistrationComplete,
+  isTeamLeadUser,
+  removeTeamMemberFromApplication,
   ROLES,
   type AdminUser,
   type AppStatus,
+  type InviteDecision,
 } from '@hiive/shared';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { dataStore } from '../services/dataStore.js';
+import {
+  persistTeamInviteDecision,
+  syncApplicationMembersInSupabase,
+} from '../services/inviteStore.js';
 import {
   buildMentorRecordFromPayload,
   linkMentorAccount,
@@ -28,7 +38,7 @@ import {
   resolveBucketAndPath,
 } from '../services/uploadService.js';
 import { enqueueNotification } from '../services/queueService.js';
-import { sendTeamStatusEmail } from '../services/emailService.js';
+import { sendEmail, sendTeamStatusEmail } from '../services/emailService.js';
 import { getSupabaseAdmin } from '../config/supabase.js';
 
 export const adminRouter = Router();
@@ -45,15 +55,19 @@ adminRouter.get('/state', async (req, res) => {
   const showPii = can('pii', u);
 
   const scopedApps = state.apps
-    .filter((a) => inScope(a, u))
+    .filter((a) =>
+      u.role === 'participant'
+        ? (a.members || []).some((m) => m.email.trim().toLowerCase() === u.email.trim().toLowerCase())
+        : inScope(a, u)
+    )
     .map((a) => ({
       ...a,
       members: showPii
         ? a.members
         : a.members.map((m) => ({
             ...m,
-            email: u.role === 'mentor' ? m.email : '',
-            mobile: u.role === 'mentor' ? m.mobile : '',
+            email: u.role === 'mentor' || u.role === 'participant' ? m.email : '',
+            mobile: u.role === 'mentor' || u.role === 'participant' ? m.mobile : '',
             idf: m.idf ? 'on_file' : '',
             addr: '',
           })),
@@ -147,6 +161,149 @@ adminRouter.get('/upload-logs', requirePermission('audit'), async (_req, res) =>
   res.json({ uploadLogs: logs });
 });
 
+adminRouter.post('/apps/:ref/invite-response', async (req, res) => {
+  const { decision } = req.body as { decision?: InviteDecision };
+  if (decision !== 'accepted' && decision !== 'declined') {
+    res.status(400).json({ error: 'Decision must be accepted or declined' });
+    return;
+  }
+
+  const state = dataStore.getState();
+  let appIdx = state.apps.findIndex((a) => a.ref === req.params.ref);
+  if (appIdx === -1) {
+    await dataStore.syncApplicationsFromSupabase();
+    appIdx = state.apps.findIndex((a) => a.ref === req.params.ref);
+  }
+  if (appIdx === -1) {
+    res.status(404).json({ error: 'Application not found' });
+    return;
+  }
+
+  const respondedAt = new Date().toISOString();
+  const result = applyInviteResponse(state.apps[appIdx], req.user!.email, decision, respondedAt);
+  if (!result.changed) {
+    res.status(403).json({ error: 'No pending or matching team member invitation for your email' });
+    return;
+  }
+
+  state.apps[appIdx] = result.updatedApp;
+  await persistTeamInviteDecision(result.updatedApp, result.memberIndex, decision, respondedAt);
+  dataStore.logAudit(
+    req.user!.id,
+    decision === 'accepted' ? 'Accepted team invite' : 'Declined team invite',
+    `${result.updatedApp.ref} · ${result.updatedApp.team} (${req.user!.email})`
+  );
+
+  const lead = result.updatedApp.members.find((m) => m.lead) || result.updatedApp.members[0];
+  if (lead?.email) {
+    await enqueueNotification({
+      type: 'team_invite_response',
+      recipient: lead.email,
+      channels: ['email'],
+      payload: {
+        ref: result.updatedApp.ref,
+        team: result.updatedApp.team,
+        memberEmail: req.user!.email,
+        decision,
+        inviteCompletion: result.updatedApp.inviteCompletion,
+      },
+    });
+  }
+
+  res.json({ app: result.updatedApp, inviteCompletion: result.updatedApp.inviteCompletion });
+});
+
+adminRouter.post('/apps/:ref/members', async (req, res) => {
+  const state = dataStore.getState();
+  let appIdx = state.apps.findIndex((a) => a.ref === req.params.ref);
+  if (appIdx === -1) {
+    await dataStore.syncApplicationsFromSupabase();
+    appIdx = state.apps.findIndex((a) => a.ref === req.params.ref);
+  }
+  if (appIdx === -1) {
+    res.status(404).json({ error: 'Application not found' });
+    return;
+  }
+
+  const currentApp = state.apps[appIdx];
+  if (!isTeamLeadUser(currentApp, req.user!.email)) {
+    res.status(403).json({ error: 'Only the Team Lead can add team members.' });
+    return;
+  }
+
+  const addRes = addTeamMemberToApplication(currentApp, req.body || {});
+  if (!addRes.ok) {
+    res.status(400).json({ error: addRes.error });
+    return;
+  }
+
+  state.apps[appIdx] = addRes.updatedApp;
+  await syncApplicationMembersInSupabase(addRes.updatedApp);
+  dataStore.logAudit(
+    req.user!.id,
+    'Added team member',
+    `${addRes.updatedApp.ref} · ${addRes.addedMember.email}`
+  );
+
+  const lead = addRes.updatedApp.members.find((m) => m.lead) || addRes.updatedApp.members[0];
+  if (addRes.addedMember.email) {
+    await enqueueNotification({
+      type: 'team_invite',
+      recipient: addRes.addedMember.email,
+      channels: ['email'],
+      payload: {
+        ref: addRes.updatedApp.ref,
+        team: addRes.updatedApp.team,
+        hack: addRes.updatedApp.hack,
+        invitedBy: lead?.name || addRes.updatedApp.team,
+      },
+    });
+    await sendEmail({
+      to: addRes.addedMember.email,
+      subject: `[HiiVE] Team Invitation from ${addRes.updatedApp.team} — ${addRes.updatedApp.ref}`,
+      text: `Dear ${addRes.addedMember.name || 'Participant'},\n\n${lead?.name || 'Your team lead'} has added you to team "${addRes.updatedApp.team}" for ${hackShort(addRes.updatedApp.hack)} (Ref: ${addRes.updatedApp.ref}).\n\nPlease log in or sign up with this email on the Participant Portal and verify from the Dashboard so the team registration can be marked Final Submission.\n\nRegards,\nHiiVE Team`,
+    });
+  }
+
+  res.json({ app: addRes.updatedApp, inviteCompletion: addRes.updatedApp.inviteCompletion });
+});
+
+adminRouter.delete('/apps/:ref/members/:memberIndex', async (req, res) => {
+  const state = dataStore.getState();
+  let appIdx = state.apps.findIndex((a) => a.ref === req.params.ref);
+  if (appIdx === -1) {
+    await dataStore.syncApplicationsFromSupabase();
+    appIdx = state.apps.findIndex((a) => a.ref === req.params.ref);
+  }
+  if (appIdx === -1) {
+    res.status(404).json({ error: 'Application not found' });
+    return;
+  }
+
+  const currentApp = state.apps[appIdx];
+  if (!isTeamLeadUser(currentApp, req.user!.email)) {
+    res.status(403).json({ error: 'Only the Team Lead can remove team members.' });
+    return;
+  }
+
+  const memberIndex = Number(req.params.memberIndex);
+  const removeRes = removeTeamMemberFromApplication(currentApp, memberIndex);
+  if (!removeRes.ok) {
+    res.status(400).json({ error: removeRes.error });
+    return;
+  }
+
+  state.apps[appIdx] = removeRes.updatedApp;
+  await syncApplicationMembersInSupabase(removeRes.updatedApp);
+  dataStore.logAudit(
+    req.user!.id,
+    'Removed team member',
+    `${removeRes.updatedApp.ref} · ${removeRes.removedMember.email}`
+  );
+
+  res.json({ app: removeRes.updatedApp, inviteCompletion: removeRes.updatedApp.inviteCompletion });
+});
+
 // Eligibility screening
 adminRouter.post('/apps/:ref/screen', requirePermission('screen'), async (req, res) => {
   const state = dataStore.getState();
@@ -162,6 +319,12 @@ adminRouter.post('/apps/:ref/screen', requirePermission('screen'), async (req, r
   const { status, reason, note } = req.body as { status: 'eligible' | 'ineligible'; reason?: string; note?: string };
   if (!['eligible', 'ineligible'].includes(status)) {
     res.status(400).json({ error: 'Invalid screening status' });
+    return;
+  }
+  if (status === 'eligible' && !isRegistrationComplete(app)) {
+    res.status(400).json({
+      error: 'Application cannot be marked eligible until all team members verify themselves (Final Submission).',
+    });
     return;
   }
   app.status = status;
@@ -210,9 +373,14 @@ adminRouter.post('/apps/bulk-screen', requirePermission('screen'), async (req, r
   }
 
   const updated: string[] = [];
+  const skippedIncomplete: string[] = [];
   for (const ref of refs) {
     const app = state.apps.find((a) => a.ref === ref);
     if (!app) continue;
+    if (status === 'eligible' && !isRegistrationComplete(app)) {
+      skippedIncomplete.push(ref);
+      continue;
+    }
     app.status = status;
     app.screen = {
       by: req.user!.id,
@@ -236,12 +404,20 @@ adminRouter.post('/apps/bulk-screen', requirePermission('screen'), async (req, r
     }
   }
 
+  if (updated.length === 0 && skippedIncomplete.length > 0) {
+    res.status(400).json({
+      error: 'Selected applications cannot be marked eligible until all added team members accept their invite.',
+      skippedIncomplete,
+    });
+    return;
+  }
+
   dataStore.logAudit(
     req.user!.id,
     status === 'eligible' ? 'Bulk marked eligible' : 'Bulk marked not eligible',
     `${updated.length} applications (${updated.join(', ')})`
   );
-  res.json({ updatedCount: updated.length, refs: updated });
+  res.json({ updatedCount: updated.length, refs: updated, skippedIncomplete });
 });
 
 // Jury scoring (draft, submit, recuse)

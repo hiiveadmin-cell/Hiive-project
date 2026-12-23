@@ -21,6 +21,8 @@ import { ApplicationDetailPage } from './pages/admin/ApplicationDetailPage';
 import { MentorsPage } from './pages/admin/MentorsPage';
 import { MentorProfilePage } from './pages/admin/MentorProfilePage';
 import { MentorPersonalDetailsPage } from './pages/admin/MentorPersonalDetailsPage';
+import { ParticipantHackathonsPage } from './pages/admin/ParticipantHackathonsPage';
+import { ParticipantPersonalDetailPage } from './pages/admin/ParticipantPersonalDetailPage';
 import { SchedulePage } from './pages/admin/SchedulePage';
 import { ResultsPage } from './pages/admin/ResultsPage';
 import { TeamAccessPage } from './pages/admin/TeamAccessPage';
@@ -65,6 +67,8 @@ export function App() {
               <Route path="/admin/mentors" element={<MentorsPage />} />
               <Route path="/admin/mentors/:id" element={<MentorProfilePage />} />
               <Route path="/admin/personal-details" element={<MentorPersonalDetailsPage />} />
+              <Route path="/admin/hackathons" element={<ParticipantHackathonsPage />} />
+              <Route path="/admin/personal-detail" element={<ParticipantPersonalDetailPage />} />
               <Route path="/admin/schedule" element={<SchedulePage />} />
               <Route path="/admin/results" element={<ResultsPage />} />
               <Route path="/admin/team" element={<TeamAccessPage />} />

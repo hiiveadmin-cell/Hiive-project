@@ -1,4 +1,5 @@
 import type { AdminUser, ApplicationRecord, JuryScoreEntry, Permission, UserRole } from './types.js';
+import { getTeamInviteSummary } from './invites.js';
 
 export const ADM_IDLE_MS = 30 * 60 * 1000;
 export const ADM_REQ_EVAL = 2;
@@ -143,8 +144,10 @@ export function autoChecks(a: ApplicationRecord): Array<[string, boolean, string
   const [lo, hi] = teamSizeRange(a.hack, a.cat);
   const m = a.members || [];
   const lead = m.find((x) => x.lead) || m[0];
+  const inv = getTeamInviteSummary(a);
   return [
     ['Team size within the rules', m.length >= lo && m.length <= hi, `${m.length} member${m.length > 1 ? 's' : ''} · rule ${lo}–${hi}`],
+    ['Team invites accepted by all members', inv.status === 'complete', `${inv.accepted}/${inv.total} accepted${inv.declined > 0 ? ` · ${inv.declined} declined` : ''}`],
     ['Government ID for Team Lead', !!lead?.idf, lead?.idf ? 'Uploaded' : 'Missing'],
     ['Address proof wherever PAN is used', m.every((x) => x.idt !== 'pan' || !!x.addr), m.some((x) => x.idt === 'pan') ? 'PAN used' : 'Not applicable'],
     ['Team located in Maharashtra', a.state === 'Maharashtra', a.state],

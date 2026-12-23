@@ -50,7 +50,24 @@ export function isRouteAllowedForPortal(
   if (user.role === 'mentor' && !isMentorVerified) {
     return pathname === '/admin/personal-details';
   }
+  if (user.role === 'participant') {
+    return (
+      pathname === '/admin/dashboard' ||
+      pathname === '/admin/hackathons' ||
+      pathname === '/admin/personal-detail'
+    );
+  }
   return true;
+}
+
+export function getDefaultPortalRoute(
+  user: AdminUser,
+  isMentorVerified: boolean
+): string {
+  if (user.role === 'mentor' && !isMentorVerified) {
+    return '/admin/personal-details';
+  }
+  return '/admin/dashboard';
 }
 
 export function getPortalSidebar(
@@ -114,6 +131,10 @@ export function getPortalSidebar(
 
   return {
     portalLabel,
-    items: [{ to: '/admin/dashboard', label: 'Dashboard', icon: 'chart' }],
+    items: [
+      { to: '/admin/dashboard', label: 'Dashboard', icon: 'chart' },
+      { to: '/admin/hackathons', label: 'Hackathons', icon: 'trophy' },
+      { to: '/admin/personal-detail', label: 'Personal Detail', icon: 'users' },
+    ],
   };
 }

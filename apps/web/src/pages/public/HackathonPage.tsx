@@ -22,31 +22,44 @@ import {
   TEAM_SIZE,
   TeamMember,
   fmtDur,
+  getTeamInviteSummary,
+  findHackathonAppForUser,
+  initializeTeamInvites,
+  isRegistrationComplete,
 } from '@hiive/shared';
 import { useApp } from '../../context/AppContext';
+import { HackathonTeamManagePanel } from '../../components/HackathonTeamManagePanel';
 import { Ic } from '../../components/Icons';
 import { InlineAuthCard } from '../../components/InlineAuthCard';
 import { PageTransition } from '../../components/MotionPrimitives';
 import { apiFetch, hasApiBackend } from '../../lib/api';
 import { uploadSubmissionFile } from '../../lib/upload';
+import '../../styles/hackathonTeamManage.css';
+import {
+  getVisibleHackathonTabs,
+  resolveHackathonActiveTab,
+  resolveHackathonSelection,
+  type HackathonTabMode,
+} from '../../lib/hackathonTabs';
 
-type TabMode = 'overview' | 'register' | 'mentor' | 'results';
+type TabMode = HackathonTabMode;
 
 export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
   const { id, tab: paramTab } = useParams();
   const [searchParams] = useSearchParams();
-  const { lang, L, adm, updateAdm, logAudit, user } = useApp();
+  const { lang, L, adm, updateAdm, logAudit, user, refreshAdminState } = useApp();
   const nav = useNavigate();
+  const lockedLeadEmail = user?.email?.trim() || '';
 
-  const visibleHacks = HACKS.filter((h) => h.id === 'biodegradable-packaging');
-  const hackId = id && visibleHacks.some((h) => h.id === id) ? id : visibleHacks[0].id;
-  const hack = visibleHacks.find((h) => h.id === hackId) || visibleHacks[0];
+  const { hackId, hack, visibleHacks } = resolveHackathonSelection(id);
   const ht = lang === 'mr' ? hack.mr : hack.en;
   const D = DOM[hack.dom];
-  const activeTab: TabMode =
-    defaultTab || (paramTab === 'mentor' || paramTab === 'results' || paramTab === 'register' ? paramTab : 'register');
+  const activeTab = resolveHackathonActiveTab(defaultTab, paramTab, user);
+  const visibleTabs = getVisibleHackathonTabs(user);
   const draftKey = `hiive-reg-draft-${hackId}`;
   const requestedStep = Number(searchParams.get('step'));
+  const requestedNewTeam = searchParams.get('newTeam') === '1';
+  const [registerNewTeam, setRegisterNewTeam] = useState(requestedNewTeam);
 
   const loadDraft = () => {
     try {
@@ -91,10 +104,14 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
     const minInit = initialCat === 'Open category' ? 1 : 2;
     const base: TeamMember[] =
       Array.isArray(initialDraft?.rMembers) && initialDraft.rMembers.length
-        ? (initialDraft.rMembers as TeamMember[]).slice(0, 4).map((m, i) => ({ ...m, lead: i === 0 }))
+        ? (initialDraft.rMembers as TeamMember[]).slice(0, 4).map((m, i) => ({
+            ...m,
+            lead: i === 0,
+            ...(i === 0 && lockedLeadEmail ? { email: lockedLeadEmail } : {}),
+          }))
         : [
             {
-              name: '', email: '', mobile: '', org: '', role: '', lead: true,
+              name: '', email: lockedLeadEmail, mobile: '', org: '', role: '', lead: true,
               cv: '', cvt: '', li: '', idt: 'aadhaar', idf: '', addr: '',
             },
             {
@@ -152,6 +169,45 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
       setRStep(1);
     }
   }, [requestedStep]);
+
+  useEffect(() => {
+    if (!lockedLeadEmail) return;
+    setRMembers((prev) => {
+      if (!prev.length) return prev;
+      if (prev[0].lead && prev[0].email === lockedLeadEmail) return prev;
+      const next = [...prev];
+      next[0] = { ...next[0], lead: true, email: lockedLeadEmail };
+      return next;
+    });
+  }, [lockedLeadEmail]);
+
+  useEffect(() => {
+    if (user && activeTab === 'register') {
+      void refreshAdminState();
+    }
+  }, [user, activeTab, refreshAdminState]);
+
+  useEffect(() => {
+    setRSubmittedRef('');
+    setRError('');
+    setRegisterNewTeam(requestedNewTeam);
+  }, [hackId, requestedNewTeam]);
+
+  const { activeApp, declinedApp } = useMemo(() => {
+    if (!user) return {};
+    if (rSubmittedRef) {
+      const justSubmitted = adm.apps.find((a) => a.ref === rSubmittedRef && a.hack === hackId);
+      if (justSubmitted) {
+        return { activeApp: justSubmitted, declinedApp: undefined };
+      }
+    }
+    return findHackathonAppForUser(adm.apps, hackId, user.email);
+  }, [adm.apps, hackId, rSubmittedRef, user]);
+
+  const shownApp = activeApp || (!registerNewTeam ? declinedApp : undefined);
+  const declinedThisApp = Boolean(
+    shownApp && !activeApp && declinedApp && shownApp.ref === declinedApp.ref
+  );
 
   useEffect(() => {
     if (rSubmittedRef) return;
@@ -315,7 +371,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
       setRMembers([
         {
           name: 'Tanvi Deshpande',
-          email: 'tanvi@biowrap.in',
+          email: lockedLeadEmail || 'tanvi@biowrap.in',
           mobile: '9823012345',
           org: 'Sahyadri BioWrap Pvt Ltd',
           role: 'Team Lead & Materials Scientist',
@@ -588,13 +644,27 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
       if (uploadingField.startsWith('id-') || uploadingField.startsWith('prev-')) {
         return L('Please wait for file upload to finish.', 'कृपया फाइल अपलोड पूर्ण होईपर्यंत थांबा.');
       }
-      for (let i = 0; i < rMembers.length; i += 1) {
-        const m = rMembers[i];
+      const effectiveMembers = rMembers.map((m, i) =>
+        i === 0
+          ? { ...m, lead: true, email: lockedLeadEmail || m.email.trim() }
+          : { ...m, lead: false }
+      );
+      const seenEmails = new Set<string>();
+      for (let i = 0; i < effectiveMembers.length; i += 1) {
+        const m = effectiveMembers[i];
         const label = i === 0 ? 'Team Lead' : `Member #${i + 1}`;
+        const normEmail = m.email.trim().toLowerCase();
         if (!m.name.trim()) return L(`Please enter Name for ${label}.`, `कृपया ${label} चे नाव भरा.`);
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.email.trim())) {
           return L(`Please enter a valid Email for ${label}.`, `कृपया ${label} चा वैध ईमेल भरा.`);
         }
+        if (seenEmails.has(normEmail)) {
+          return L(
+            `Please enter a distinct Email for ${label} so each member can accept their team invite.`,
+            `कृपया ${label} साठी वेगळा ईमेल भरा जेणेकरून प्रत्येक सदस्य निमंत्रण स्वीकारू शकेल.`
+          );
+        }
+        seenEmails.add(normEmail);
         if (i === 0) {
           const cleanMobile = m.mobile.trim();
           if (!/^\d{10}$/.test(cleanMobile)) {
@@ -751,6 +821,19 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
     const prefix = hackId === 'biodegradable-packaging' ? 'LG' : 'RH';
     let ref = `HIV-HK-${prefix}-${num}`;
     let submittedAt = new Date().toISOString();
+    const membersForSubmit = rMembers.map((m, i) =>
+      i === 0
+        ? { ...m, lead: true, email: lockedLeadEmail || m.email.trim() }
+        : { ...m, lead: false }
+    );
+    let initializedMembers = initializeTeamInvites(membersForSubmit, submittedAt);
+    let inviteCompletion: 'pending' | 'complete' = isRegistrationComplete({
+      hack: hackId,
+      cat: rCat,
+      members: initializedMembers,
+    })
+      ? 'complete'
+      : 'pending';
 
     setRSubmitting(true);
     try {
@@ -759,7 +842,12 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
           typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
             ? crypto.randomUUID()
             : `reg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        const apiRes = await apiFetch<{ ref: string; submitted?: string }>('/public/registrations', {
+        const apiRes = await apiFetch<{
+          ref: string;
+          submitted?: string;
+          inviteCompletion?: 'pending' | 'complete';
+          members?: TeamMember[];
+        }>('/public/registrations', {
           method: 'POST',
           headers: { 'Idempotency-Key': idemKey },
           body: JSON.stringify({
@@ -778,7 +866,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
             tech: rTech.trim(),
             prod: rProd,
             prodDet: rProdDet.trim(),
-            members: rMembers,
+            members: membersForSubmit,
             deck: { name: rDeck, mb: rDeckMb || 0, ...(rDeckPath ? { storagePath: rDeckPath } : {}) },
             video: { name: rVideo, mb: rVideoMb || 0, sec: rVideo ? rVideoSec : 0, ...(rVideoPath ? { storagePath: rVideoPath } : {}) },
             pw: rPw,
@@ -797,6 +885,14 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
         if (apiRes.data.submitted) {
           submittedAt = apiRes.data.submitted;
         }
+        if (Array.isArray(apiRes.data.members) && apiRes.data.members.length > 0) {
+          initializedMembers = apiRes.data.members;
+        } else {
+          initializedMembers = initializeTeamInvites(membersForSubmit, submittedAt);
+        }
+        inviteCompletion =
+          apiRes.data.inviteCompletion ||
+          (isRegistrationComplete({ hack: hackId, cat: rCat, members: initializedMembers }) ? 'complete' : 'pending');
       }
 
       const newApp: ApplicationRecord = {
@@ -816,7 +912,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
         prob: rProb.trim(),
         sol: rSol.trim(),
         tech: rTech.trim(),
-        members: rMembers,
+        members: initializedMembers,
         deck: { name: rDeck, mb: rDeckMb || 0, ...(rDeckPath ? { storagePath: rDeckPath } : {}) },
         video: { name: rVideo, mb: rVideoMb || 0, sec: rVideo ? rVideoSec : 0, ...(rVideoPath ? { storagePath: rVideoPath } : {}) },
         prod: rProd,
@@ -827,6 +923,7 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
         citizen: rCitizen && (hackId !== 'biodegradable-packaging' || (rGuideChecked && rRulebookChecked)) && rInfoChecked,
         mentors: [],
         status: 'submitted',
+        inviteCompletion,
         screen: null,
       };
 
@@ -1000,24 +1097,15 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
 
           {/* Original navy-pill Tabs matching screenshot ad874ad3.jpg */}
           <div className="tabs">
-            <Link
-              to={`/hackathons/${hackId}/register`}
-              className={activeTab === 'register' ? 'on' : ''}
-            >
-              <Ic name="file" size={16} /> {L('Participant Registration', 'सहभागी नोंदणी')}
-            </Link>
-            <Link
-              to={`/hackathons/${hackId}/mentor`}
-              className={activeTab === 'mentor' ? 'on' : ''}
-            >
-              <Ic name="users" size={16} /> {L('Mentor Registration', 'मार्गदर्शक नोंदणी')}
-            </Link>
-            <Link
-              to={`/hackathons/${hackId}/results`}
-              className={activeTab === 'results' ? 'on' : ''}
-            >
-              <Ic name="trophy" size={16} /> {L('Results', 'निकाल')}
-            </Link>
+            {visibleTabs.map((tabItem) => (
+              <Link
+                key={tabItem.id}
+                to={`/hackathons/${hackId}/${tabItem.id}`}
+                className={activeTab === tabItem.id ? 'on' : ''}
+              >
+                <Ic name={tabItem.icon} size={16} /> {L(tabItem.en, tabItem.mr)}
+              </Link>
+            ))}
           </div>
 
           {activeTab === 'register' && (
@@ -1026,8 +1114,23 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
               <div className="form-card">
                 {!user ? (
                   <InlineAuthCard roleHint="participant" nextPath={`/hackathons/${hackId}/register`} />
+                ) : shownApp ? (
+                  <HackathonTeamManagePanel
+                    app={shownApp}
+                    user={user}
+                    hasDeclinedInvite={declinedThisApp}
+                    onRegisterNewTeam={() => setRegisterNewTeam(true)}
+                  />
                 ) : (
                   <>
+                    {!activeApp && declinedApp && (
+                      <div className="adm-banner" style={{ marginBottom: 14 }}>
+                        {L(
+                          `You declined team "${declinedApp.team}". Register your new team below using your account email as Team Lead.`,
+                          `तुम्ही "${declinedApp.team}" संघाचे निमंत्रण नाकारले आहे. खाली तुमचा नवीन संघ नोंदवा.`
+                        )}
+                      </div>
+                    )}
                     <div className="fc-head">
                       <h2>{L('Hackathon registration', 'हॅकेथॉन नोंदणी')}</h2>
                       <button
@@ -1056,16 +1159,31 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                       ))}
                     </ol>
 
-                    {rSubmittedRef ? (
+                    {rSubmittedRef ? (() => {
+                  const submittedApp = adm.apps.find((a) => a.ref === rSubmittedRef);
+                  const invSummary = submittedApp
+                    ? getTeamInviteSummary(submittedApp)
+                    : getTeamInviteSummary({ members: initializeTeamInvites(rMembers) });
+                  const complete = invSummary.status === 'complete';
+                  return (
                   <div className="success">
                     <div className="tick"><Ic name="check" size={32} /></div>
-                    <h2>{L('Application Submitted', 'अर्ज यशस्वीरीत्या सादर')}</h2>
+                    <h2>
+                      {complete
+                        ? L('Application Submitted & Complete', 'अर्ज सादर व नोंदणी पूर्ण')
+                        : L('Application Submitted — Pending Team Acceptance', 'अर्ज सादर — संघ सहमती प्रलंबित')}
+                    </h2>
                     <div className="refid">{rSubmittedRef}</div>
                     <p className="muted">
-                      {L(
-                        'Your application has been recorded and is immediately visible in the HiiVE Admin Console.',
-                        'तुमचा अर्ज नोंदवला गेला असून ॲडमिन कन्सोलमध्ये उपलब्ध आहे.'
-                      )}
+                      {complete
+                        ? L(
+                            'Your application is complete and has been recorded in the portal.',
+                            'तुमची नोंदणी पूर्ण झाली असून पोर्टलमध्ये नोंदवली गेली आहे.'
+                          )
+                        : L(
+                            `Invites sent to added team members (${invSummary.accepted}/${invSummary.total} confirmed). Each added member must accept the invite from their Participant Dashboard before this registration is marked complete.`,
+                            `इतर संघ सदस्यांना निमंत्रण पाठवले आहे (${invSummary.accepted}/${invSummary.total} सहमत). नोंदणी पूर्ण होण्यासाठी प्रत्येक सदस्याने डॅशबोर्डवरून निमंत्रण स्वीकारणे आवश्यक आहे.`
+                          )}
                     </p>
                     <div className="form-actions" style={{ justifyContent: 'center' }}>
                       <button
@@ -1079,12 +1197,18 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                       >
                         {L('Submit another application', 'नवीन अर्ज भरा')}
                       </button>
-                      <Link to="/admin/applications" className="btn btn-navy btn-sm">
-                        {L('View in Console (Demo)', 'कन्सोलमध्ये पहा')}
+                      <Link
+                        to={user?.role === 'participant' ? '/admin/dashboard' : '/admin/applications'}
+                        className="btn btn-navy btn-sm"
+                      >
+                        {user?.role === 'participant'
+                          ? L('Open Participant Dashboard', 'सहभागी डॅशबोर्ड पहा')
+                          : L('View in Console (Demo)', 'कन्सोलमध्ये पहा')}
                       </Link>
                     </div>
                   </div>
-                ) : (
+                  );
+                })() : (
                   <div>
                     {rStep === 1 && (
                       <div className="fgrid">
@@ -1189,8 +1313,8 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                       <div>
                         <p className="muted">
                           {L(
-                            'Fill all required details and government ID proof for the Team Lead. Only Name and Email are mandatory for other team members.',
-                            'संघ प्रमुखाची सर्व अनिवार्य माहिती व शासकीय ओळखपत्र भरा. इतर सदस्यांसाठी फक्त नाव आणि ईमेल अनिवार्य आहे.'
+                            'Fill all required details and government ID proof for the Team Lead. Only Name and Email are mandatory for other team members; each added member must accept their invite from their Participant Dashboard for registration to be marked complete.',
+                            'संघ प्रमुखाची सर्व अनिवार्य माहिती व शासकीय ओळखपत्र भरा. इतर सदस्यांसाठी फक्त नाव आणि ईमेल अनिवार्य आहे; नोंदणी पूर्ण होण्यासाठी प्रत्येक जोडलेल्या सदस्याने सहभागी डॅशबोर्डवरून निमंत्रण स्वीकारणे आवश्यक आहे.'
                           )}
                         </p>
                         {rMembers.map((m, idx) => (
@@ -1205,7 +1329,27 @@ export function HackathonPage({ defaultTab }: { defaultTab?: TabMode }) {
                               </div>
                               <div className="fld">
                                 <label>Email <span className="req">*</span></label>
-                                <input type="email" required value={m.email} onChange={(e) => { const n = [...rMembers]; n[idx] = { ...n[idx], email: e.target.value }; setRMembers(n); }} />
+                                <input
+                                  type="email"
+                                  required
+                                  readOnly={idx === 0 && Boolean(lockedLeadEmail)}
+                                  className={idx === 0 && lockedLeadEmail ? 'locked-input' : ''}
+                                  value={idx === 0 && lockedLeadEmail ? lockedLeadEmail : m.email}
+                                  onChange={(e) => {
+                                    if (idx === 0 && lockedLeadEmail) return;
+                                    const n = [...rMembers];
+                                    n[idx] = { ...n[idx], email: e.target.value };
+                                    setRMembers(n);
+                                  }}
+                                />
+                                {idx === 0 && lockedLeadEmail && (
+                                  <small className="muted">
+                                    {L(
+                                      'Locked to your registered email address.',
+                                      'तुमच्या नोंदणीकृत ईमेल पत्त्यावर लॉक केलेले आहे.'
+                                    )}
+                                  </small>
+                                )}
                               </div>
                               {idx === 0 && (
                                 <div className="fld">

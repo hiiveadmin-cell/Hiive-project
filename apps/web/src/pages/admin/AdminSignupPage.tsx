@@ -21,8 +21,7 @@ export function AdminSignupPage() {
     rawRole && SIGNUP_ROLES.some((r) => r.value === rawRole) ? rawRole : 'participant';
   const rawNext = sp.get('next');
   const safeNext = rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : null;
-  const postSignupPath = (r: UserRole) =>
-    safeNext || (r === 'participant' ? '/hackathons/biodegradable-packaging/register' : '/admin/dashboard');
+  const postSignupPath = (_r: UserRole) => safeNext || '/admin/dashboard';
 
   const [step, setStep] = useState<'form' | 'otp'>('form');
   const [role, setRole] = useState<UserRole>(initialRole);

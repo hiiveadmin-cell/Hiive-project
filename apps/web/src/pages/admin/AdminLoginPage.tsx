@@ -13,8 +13,7 @@ export function AdminLoginPage() {
   const [sp] = useSearchParams();
   const rawNext = sp.get('next');
   const safeNext = rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : null;
-  const postLoginPath = (role?: AdminUser['role']) =>
-    safeNext || (role === 'participant' ? '/hackathons/biodegradable-packaging/register' : '/admin/dashboard');
+  const postLoginPath = (_role?: AdminUser['role']) => safeNext || '/admin/dashboard';
 
   const [identifier, setIdentifier] = useState('');
   const [pass, setPass] = useState('');

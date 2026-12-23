@@ -1,7 +1,18 @@
 import { Router } from 'express';
+import jwt from 'jsonwebtoken';
 import { z } from 'zod';
-import { EVENTS, HACKS, hackShort } from '@hiive/shared';
+import {
+  EVENTS,
+  HACKS,
+  hackShort,
+  hasActiveMembershipInHackathon,
+  initializeTeamInvites,
+  isRegistrationComplete,
+  normalizeInviteEmail,
+} from '@hiive/shared';
+import { env } from '../config/env.js';
 import { publicReadLimiter, publicWriteLimiter } from '../middleware/rateLimit.js';
+import { resolveActiveUserForToken } from '../services/authHydrator.js';
 import { dataStore } from '../services/dataStore.js';
 import { buildMentorRecordFromPayload, upsertMentorInSupabase } from '../services/mentorStore.js';
 import {
@@ -87,6 +98,39 @@ publicRouter.post('/registrations', publicWriteLimiter, async (req, res) => {
   }
 
   const d = parsed.data;
+  const authHeader = req.headers.authorization;
+  if (authHeader?.startsWith('Bearer ')) {
+    try {
+      const decoded = jwt.verify(authHeader.slice(7), env.JWT_SECRET) as { uid?: string };
+      if (decoded?.uid) {
+        const authUser = await resolveActiveUserForToken(decoded.uid);
+        if (authUser && d.members.length > 0) {
+          const submittedLeadEmail = normalizeInviteEmail(String(d.members[0]?.email || ''));
+          const accountEmail = normalizeInviteEmail(authUser.email);
+          if (submittedLeadEmail !== accountEmail) {
+            res.status(403).json({
+              error: 'Team Lead email must match your registered account email and cannot be changed.',
+            });
+            return;
+          }
+          if (authUser.role === 'participant') {
+            await dataStore.syncApplicationsFromSupabase();
+            if (hasActiveMembershipInHackathon(dataStore.getState().apps, d.hack, authUser.email)) {
+              res.status(400).json({
+                error: 'You already belong to an active team for this hackathon. Decline an invite first before registering a new team.',
+              });
+              return;
+            }
+          }
+          d.members[0] = { ...d.members[0], lead: true, email: authUser.email };
+        }
+      }
+    } catch {
+      res.status(401).json({ error: 'Invalid or expired authentication token' });
+      return;
+    }
+  }
+
   const minMembers = d.cat === 'Open category' ? 1 : 2;
   if (d.members.length < minMembers || d.members.length > 4) {
     res.status(400).json({
@@ -97,9 +141,18 @@ publicRouter.post('/registrations', publicWriteLimiter, async (req, res) => {
   const prefix = d.hack === 'biodegradable-packaging' ? 'LG' : 'RH';
   const ref = `HIV-HK-${prefix}-${String(Math.floor(1000 + Math.random() * 9000))}`;
   const submitted = new Date().toISOString();
+  const initializedMembers = initializeTeamInvites(d.members, submitted);
+  const inviteCompletion: 'pending' | 'complete' = isRegistrationComplete({
+    hack: d.hack,
+    cat: d.cat,
+    members: initializedMembers,
+  })
+    ? 'complete'
+    : 'pending';
 
   const newApp = {
     ...d,
+    members: initializedMembers,
     deck: d.deck || {},
     video: d.video || {},
     ref,
@@ -107,6 +160,7 @@ publicRouter.post('/registrations', publicWriteLimiter, async (req, res) => {
     sample: false,
     mentors: [],
     status: 'submitted' as const,
+    inviteCompletion,
     screen: null,
   };
 
@@ -125,22 +179,49 @@ publicRouter.post('/registrations', publicWriteLimiter, async (req, res) => {
   if (idemKey) dataStore.saveIdempotency(idemKey, ref);
   dataStore.logAudit('public', 'Registration received', `${ref} · ${d.team} · ${hackShort(d.hack)}`);
 
-  const leadEmail = d.members[0]?.email || '';
+  const lead = initializedMembers.find((m) => m.lead) || initializedMembers[0];
+  const leadEmail = lead?.email || '';
   await enqueueNotification({
     type: 'registration_ack',
     recipient: leadEmail,
     channels: ['email'],
-    payload: { ref, team: d.team, hack: d.hack },
+    payload: { ref, team: d.team, hack: d.hack, inviteCompletion },
   });
   if (leadEmail) {
     await sendEmail({
       to: leadEmail,
       subject: `[HiiVE Legrand Challenge] Application Received — ${ref}`,
-      text: `Dear ${d.members[0]?.name || d.team},\n\nThank you for registering "${d.team}" (${d.title}) for ${hackShort(d.hack)}.\nYour reference number is ${ref}.\n\nOur screening team will review your submission and notify you by email.\n\nRegards,\nHiiVE Team`,
+      text: `Dear ${lead?.name || d.team},\n\nThank you for registering "${d.team}" (${d.title}) for ${hackShort(d.hack)}.\nYour reference number is ${ref}.\n\n${
+        inviteCompletion === 'pending'
+          ? 'Your added team members must accept their team invite from their Participant Dashboard before registration is marked complete.\n\n'
+          : ''
+      }Regards,\nHiiVE Team`,
     });
   }
 
-  res.status(202).json({ ref, status: 'submitted', submitted });
+  for (const member of initializedMembers) {
+    if (!member.lead && member.inviteStatus === 'pending' && member.email) {
+      await enqueueNotification({
+        type: 'team_invite',
+        recipient: member.email,
+        channels: ['email'],
+        payload: { ref, team: d.team, hack: d.hack, invitedBy: lead?.name || d.team },
+      });
+      await sendEmail({
+        to: member.email,
+        subject: `[HiiVE] Team Invitation from ${d.team} — ${ref}`,
+        text: `Dear ${member.name || 'Participant'},\n\n${lead?.name || 'Your team lead'} has added you to team "${d.team}" for ${hackShort(d.hack)} (Ref: ${ref}).\n\nPlease log in or sign up with this email on the Participant Portal and accept your invite from the Dashboard to complete team registration.\n\nRegards,\nHiiVE Team`,
+      });
+    }
+  }
+
+  res.status(202).json({
+    ref,
+    status: 'submitted',
+    submitted,
+    inviteCompletion,
+    members: initializedMembers,
+  });
 });
 
 publicRouter.post('/mentors', publicWriteLimiter, async (req, res) => {

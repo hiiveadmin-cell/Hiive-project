@@ -34,6 +34,8 @@ export interface AdminUser {
   last?: string;
 }
 
+export type InviteStatus = 'accepted' | 'pending' | 'declined';
+
 export interface TeamMember {
   name: string;
   email: string;
@@ -47,6 +49,8 @@ export interface TeamMember {
   idt: string;
   idf: string;
   addr: string;
+  inviteStatus?: InviteStatus;
+  inviteRespondedAt?: string;
 }
 
 export interface PreviousWorkItem {
@@ -99,6 +103,7 @@ export interface ApplicationRecord {
   mentorPref?: string[];
   mentors: AssignedMentorRef[];
   status: AppStatus;
+  inviteCompletion?: 'pending' | 'complete';
   screen: ScreenDecision | null;
 }
 

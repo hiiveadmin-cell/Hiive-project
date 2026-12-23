@@ -5,6 +5,7 @@ import { useApp } from '../../context/AppContext';
 import { Ic } from '../../components/Icons';
 import { PortalSidebar } from '../../components/PortalSidebar';
 import {
+  getDefaultPortalRoute,
   getPortalSidebar,
   isMentorAccountVerified,
   isRouteAllowedForPortal,
@@ -28,7 +29,7 @@ export function AdminShell({
 
   const isMentorVerified = isMentorAccountVerified(user, adm.mentors);
   if (!isRouteAllowedForPortal(loc.pathname, user, isMentorVerified)) {
-    return <Navigate to="/admin/personal-details" replace />;
+    return <Navigate to={getDefaultPortalRoute(user, isMentorVerified)} replace />;
   }
 
   const sidebarConfig = getPortalSidebar(user, isMentorVerified);

@@ -12,6 +12,7 @@ import {
 import { useApp } from '../../context/AppContext';
 import { AdminShell } from './AdminShell';
 import { Ic } from '../../components/Icons';
+import { ParticipantDashboardView } from '../../components/ParticipantDashboardView';
 import { AnimatedBar, AnimatedCounter, PageTransition, StaggerCard, StaggerGrid } from '../../components/MotionPrimitives';
 
 const LEGRAND_ID = 'biodegradable-packaging';
@@ -22,6 +23,14 @@ export function AdminDashboardPage() {
     void refreshAdminState();
   }, [refreshAdminState]);
   if (!user) return null;
+
+  if (user.role === 'participant') {
+    return (
+      <AdminShell title="Dashboard">
+        <ParticipantDashboardView />
+      </AdminShell>
+    );
+  }
 
   const scopedApps = adm.apps.filter((a) => a.hack === LEGRAND_ID && inScope(a, user));
   const toScreenApps = scopedApps.filter((a) => a.status === 'submitted');
