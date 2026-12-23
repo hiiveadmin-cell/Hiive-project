@@ -1,7 +1,9 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AnimatePresence, MotionConfig } from 'framer-motion';
+import type { UserRole } from '@hiive/shared';
 import { AppProvider } from './context/AppContext';
 import { PublicLayout } from './components/PublicLayout';
+import { RequireRole, RoleHome } from './components/RequireRole';
 import { HomePage } from './pages/public/HomePage';
 import { DomainPage } from './pages/public/DomainPage';
 import { AboutPage } from './pages/public/AboutPage';
@@ -29,6 +31,13 @@ import { TeamAccessPage } from './pages/admin/TeamAccessPage';
 import { AuditLogPage } from './pages/admin/AuditLogPage';
 import { UnauthorizedPathPage } from './pages/public/UnauthorizedPathPage';
 import { RoleRouteGuard } from './components/RoleRouteGuard';
+
+const ADMINS: UserRole[] = ['superadmin', 'admin'];
+const REVIEWERS: UserRole[] = ['superadmin', 'admin', 'jury', 'partner'];
+
+const guard = (allow: UserRole[], page: React.ReactNode) => (
+  <RequireRole allow={allow}>{page}</RequireRole>
+);
 
 function WithPublic({ element }: { element: React.ReactNode }) {
   return <PublicLayout>{element}</PublicLayout>;

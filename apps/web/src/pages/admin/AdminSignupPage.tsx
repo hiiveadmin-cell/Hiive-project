@@ -7,6 +7,7 @@ import { PageTransition } from '../../components/MotionPrimitives';
 import { apiFetch, hasApiBackend, setApiToken } from '../../lib/api';
 import { resolvePostAuthPath } from '../../lib/portalRoutes';
 import { supabase } from '../../lib/supabase';
+import { homeFor } from '../../components/RequireRole';
 
 const SIGNUP_ROLES: Array<{ value: UserRole; label: string }> = [
   { value: 'participant', label: 'Team Member' },
