@@ -92,7 +92,7 @@ export function AdminLoginPage() {
 
           {expired && (
             <div className="adm-alert warn">
-              Signed-in sessions end after 30 minutes without activity. Please sign in again.
+              Your session has expired. Please sign in again.
             </div>
           )}
 

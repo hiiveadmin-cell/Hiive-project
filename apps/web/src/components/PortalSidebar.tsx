@@ -70,7 +70,6 @@ export function PortalSidebar({
         <Link to="/" className="adm-pub-link">
           <Ic name="globe" size={15} /> <span>View public site</span>
         </Link>
-        <p className="adm-timeout-note">Signed-in sessions end after 30 minutes without activity.</p>
       </div>
     </aside>
   );

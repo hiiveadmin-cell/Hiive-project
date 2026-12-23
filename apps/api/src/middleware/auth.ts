@@ -1,9 +1,9 @@
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { ADM_IDLE_MS, can, type AdminUser, type Permission } from '@hiive/shared';
+import { can, type AdminUser, type Permission } from '@hiive/shared';
 import { env } from '../config/env.js';
-import { dataStore } from '../services/dataStore.js';
 import { resolveActiveUserForToken } from '../services/authHydrator.js';
+import { signSevenDayToken } from '../services/sessionPolicy.js';
 
 export interface AuthTokenPayload {
   uid: string;
@@ -19,21 +19,10 @@ declare global {
   }
 }
 
-// Tracks last activity timestamp per user ID for 30-minute idle logout enforcement.
-// In multi-container production, store in Redis with EX=1800 instead of process memory.
-const activityMap = new Map<string, number>();
-
-export function touchSession(uid: string): void {
-  activityMap.set(uid, Date.now());
-}
-
-export function clearSession(uid: string): void {
-  activityMap.delete(uid);
-}
+export function clearSession(_uid: string): void {}
 
 export function signAuthToken(user: AdminUser): string {
-  touchSession(user.id);
-  return jwt.sign({ uid: user.id, role: user.role }, env.JWT_SECRET, { expiresIn: '8h' });
+  return signSevenDayToken(user, env.JWT_SECRET);
 }
 
 export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -46,12 +35,6 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   try {
     const token = header.slice(7);
     const decoded = jwt.verify(token, env.JWT_SECRET) as AuthTokenPayload;
-    const lastActive = activityMap.get(decoded.uid);
-    if (lastActive && Date.now() - lastActive > ADM_IDLE_MS) {
-      activityMap.delete(decoded.uid);
-      res.status(401).json({ error: 'Session expired after 30 minutes of inactivity', code: 'IDLE_TIMEOUT' });
-      return;
-    }
 
     const user = await resolveActiveUserForToken(decoded.uid);
     if (!user) {
@@ -59,7 +42,6 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       return;
     }
 
-    touchSession(user.id);
     req.user = user;
     next();
   } catch {

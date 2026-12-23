@@ -5,6 +5,7 @@ import { useApp } from '../../context/AppContext';
 import { HiiveMark, Ic } from '../../components/Icons';
 import { PageTransition } from '../../components/MotionPrimitives';
 import { apiFetch, hasApiBackend, setApiToken } from '../../lib/api';
+import { LOGIN_PATH } from '../../lib/authPaths';
 import { resolvePostAuthPath } from '../../lib/portalRoutes';
 import { supabase } from '../../lib/supabase';
 import { homeFor } from '../../components/RequireRole';
@@ -320,7 +321,7 @@ export function AdminSignupPage() {
             <div className="demo-hd">
               <span>
                 Already have an account?{' '}
-                <Link to={safeNext ? `/admin/login?next=${encodeURIComponent(safeNext)}` : '/admin/login'}>
+                <Link to={safeNext ? `${LOGIN_PATH}?next=${encodeURIComponent(safeNext)}` : LOGIN_PATH}>
                   <strong>Sign in</strong>
                 </Link>
               </span>

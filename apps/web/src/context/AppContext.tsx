@@ -1,6 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ADM_IDLE_MS,
   ADM_PASS,
   createSeedState,
   ROLES,
@@ -16,9 +15,14 @@ import {
   UNAUTHORIZED_EVENT,
   isClientSessionMissingApiToken,
 } from '../lib/sessionGuard';
+import {
+  clearPersistedSession,
+  isPersistedSessionExpired,
+  loadPersistedSession,
+  savePersistedSession,
+} from '../lib/sessionPersistence';
 
 const STORE_KEY = 'hiive-admin-v1';
-const SES_KEY = 'hiive-admin-session';
 
 interface AppContextValue {
   lang: Lang;
@@ -69,21 +73,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   });
   const [hc, setHcState] = useState<boolean>(() => localStorage.getItem('hiive-hc') === '1');
   const [adm, setAdm] = useState<AdminState>(loadAdm);
-  const [sessionUid, setSessionUid] = useState<string | null>(() => {
-    try {
-      const s = sessionStorage.getItem(SES_KEY);
-      if (!s) return null;
-      const parsed = JSON.parse(s) as { uid: string; exp: number };
-      if (Date.now() > parsed.exp) {
-        sessionStorage.removeItem(SES_KEY);
-        return null;
-      }
-      return parsed.uid;
-    } catch {
-      return null;
-    }
-  });
-  const [expired, setExpired] = useState(false);
+  const [initialSession] = useState(loadPersistedSession);
+  const [sessionUid, setSessionUid] = useState<string | null>(initialSession.uid);
+  const [expired, setExpired] = useState(initialSession.expired);
 
   const setLang = (l: Lang) => {
     setLangState(l);
@@ -144,11 +136,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSessionUid(null);
     setApiToken(null);
     setExpired(true);
-    try {
-      sessionStorage.removeItem(SES_KEY);
-    } catch {
-      return;
-    }
+    clearPersistedSession();
   }, []);
 
   const refreshAdminState = useCallback(async () => {
@@ -203,41 +191,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     void refreshAdminState();
   }, [sessionUid, refreshAdminState, clearInvalidSession]);
 
-  const touch = useCallback(() => {
-    if (!sessionUid) return;
-    try {
-      sessionStorage.setItem(SES_KEY, JSON.stringify({ uid: sessionUid, exp: Date.now() + ADM_IDLE_MS }));
-    } catch {
-      // ignore
-    }
-  }, [sessionUid]);
-
   useEffect(() => {
     if (!sessionUid) return;
-    const onAct = () => touch();
-    window.addEventListener('click', onAct, { passive: true });
-    window.addEventListener('keydown', onAct, { passive: true });
     const timer = setInterval(() => {
-      try {
-        const s = sessionStorage.getItem(SES_KEY);
-        if (s) {
-          const parsed = JSON.parse(s) as { uid: string; exp: number };
-          if (Date.now() > parsed.exp) {
-            sessionStorage.removeItem(SES_KEY);
-            setSessionUid(null);
-            setExpired(true);
-          }
-        }
-      } catch {
-        // ignore
+      if (isPersistedSessionExpired()) {
+        setSessionUid(null);
+        setApiToken(null);
+        setExpired(true);
       }
-    }, 30000);
-    return () => {
-      window.removeEventListener('click', onAct);
-      window.removeEventListener('keydown', onAct);
-      clearInterval(timer);
-    };
-  }, [sessionUid, touch]);
+    }, 60000);
+    return () => clearInterval(timer);
+  }, [sessionUid]);
 
   const verifyCredentials = (identifier: string, password: string) => {
     const clean = identifier.trim().toLowerCase();
@@ -256,11 +220,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const signInDemo = (uid: string, userOverride?: AdminUser) => {
     setExpired(false);
     setSessionUid(uid);
-    try {
-      sessionStorage.setItem(SES_KEY, JSON.stringify({ uid, exp: Date.now() + ADM_IDLE_MS }));
-    } catch {
-      // ignore
-    }
+    savePersistedSession(uid);
     updateAdm((d) => {
       let u = d.users.find((x) => x.id === uid);
       if (!u && userOverride) {
@@ -282,11 +242,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (sessionUid) logAudit('Signed out');
     setSessionUid(null);
     setApiToken(null);
-    try {
-      sessionStorage.removeItem(SES_KEY);
-    } catch {
-      // ignore
-    }
+    clearPersistedSession();
   };
 
   const resetDemo = () => {

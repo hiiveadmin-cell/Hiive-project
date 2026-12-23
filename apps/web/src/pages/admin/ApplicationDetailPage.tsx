@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { apiFetch, hasApiBackend } from '../../lib/api';
+import { LOGIN_PATH } from '../../lib/authPaths';
 import { openStoredMediaFile } from '../../lib/mediaFiles';
 import { ApplicationMediaSection } from '../../components/ApplicationMediaSection';
+import { ApplicationMentorsSection } from '../../components/ApplicationMentorsSection';
 import {
   APP_ST,
   CRIT,
@@ -52,13 +54,6 @@ export function ApplicationDetailPage() {
   const [rec, setRec] = useState(existingScore?.rec || RECS[1]);
   const [recuseReason, setRecuseReason] = useState('');
 
-  // Mentor session logging
-  const [sDate, setSDate] = useState(new Date().toISOString().slice(0, 10));
-  const [sMins, setSMins] = useState(45);
-  const [sMode, setSMode] = useState<'online' | 'inperson' | 'phone'>('online');
-  const [sNotes, setSNotes] = useState('');
-  const [sNext, setSNext] = useState('');
-  const [assignMid, setAssignMid] = useState('');
   const [fileErr, setFileErr] = useState('');
   const [screenErr, setScreenErr] = useState('');
 
@@ -75,7 +70,7 @@ export function ApplicationDetailPage() {
       <AdminShell title="Application not found">
         <div className="adm-panel">
           <p>Application <code>{ref}</code> was not found.</p>
-          <Link to={user ? `${getPortalBasePrefix(user.role)}/applications` : '/admin/login'} className="btn btn-p btn-sm">← Back to applications</Link>
+          <Link to={user ? `${getPortalBasePrefix(user.role)}/applications` : LOGIN_PATH} className="btn btn-p btn-sm">← Back to applications</Link>
         </div>
       </AdminShell>
     );
@@ -159,45 +154,6 @@ export function ApplicationDetailPage() {
     );
   };
 
-  const assignMentor = () => {
-    if (!assignMid) return;
-    if ((app.mentors || []).some((m) => m.id === assignMid)) return;
-    updateAdm((prev) => ({
-      ...prev,
-      apps: prev.apps.map((a) =>
-        a.ref === app.ref
-          ? {
-              ...a,
-              mentors: [...(a.mentors || []), { id: assignMid, by: user.name, at: new Date().toLocaleDateString('en-GB') }],
-            }
-          : a
-      ),
-    }));
-    const mName = adm.mentors.find((m) => m.id === assignMid)?.name || assignMid;
-    logAudit('Assigned mentor', `${app.ref} · ${mName}`);
-    setAssignMid('');
-  };
-
-  const logSession = (e: React.FormEvent) => {
-    e.preventDefault();
-    const mid = user.mentorId || app.mentors?.[0]?.id || 'mn1';
-    updateAdm((prev) => ({
-      ...prev,
-      sessions: {
-        ...prev.sessions,
-        [app.ref]: [
-          { mid, by: user.name, date: sDate, mins: sMins, mode: sMode, notes: sNotes, next: sNext, at: 'Just now' },
-          ...(prev.sessions[app.ref] || []),
-        ],
-      },
-    }));
-    logAudit('Logged mentoring session', `${app.ref} · ${sMins} min (${sMode})`);
-    setSNotes('');
-    setSNext('');
-  };
-
-  const approvedMentors = adm.mentors.filter((m) => m.status === 'approved' && m.hacks.includes(app.hack));
-  const sessions = adm.sessions[app.ref] || [];
   const canSeePii = can('pii', user);
 
   return (
@@ -378,84 +334,7 @@ export function ApplicationDetailPage() {
 
         {tab === 'media' && <ApplicationMediaSection app={app} />}
 
-        {tab === 'mentors' && (
-          <div className="adm-cards">
-            <div className="adm-panel">
-              <h3>Assigned Mentors</h3>
-              {app.mentors.length === 0 ? (
-                <p className="muted">No mentor assigned yet.</p>
-              ) : (
-                app.mentors.map((mr) => {
-                  const mObj = adm.mentors.find((x) => x.id === mr.id);
-                  return (
-                    <div key={mr.id} className="gsec-card" style={{ marginBottom: 10 }}>
-                      <strong>{mObj ? `${mObj.sal} ${mObj.name}` : mr.id}</strong>
-                      <div className="muted">{mObj?.org} · Assigned by {mr.by} ({mr.at})</div>
-                    </div>
-                  );
-                })
-              )}
-
-              {can('assignMentor', user) && (
-                <div style={{ marginTop: 14, display: 'flex', gap: 8 }}>
-                  <select value={assignMid} onChange={(e) => setAssignMid(e.target.value)}>
-                    <option value="">Select approved mentor...</option>
-                    {approvedMentors.map((m) => (
-                      <option key={m.id} value={m.id}>{m.sal} {m.name} ({m.org})</option>
-                    ))}
-                  </select>
-                  <button type="button" className="btn btn-p btn-sm" onClick={assignMentor}>
-                    Assign
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <div className="adm-panel">
-              <h3>Mentoring Sessions & Log</h3>
-              {(user.role === 'mentor' || can('assignMentor', user)) && (
-                <form onSubmit={logSession} style={{ marginBottom: 16 }}>
-                  <div className="f-grid">
-                    <div className="f-fld">
-                      <label>Date</label>
-                      <input type="date" value={sDate} onChange={(e) => setSDate(e.target.value)} />
-                    </div>
-                    <div className="f-fld">
-                      <label>Duration (mins)</label>
-                      <input type="number" value={sMins} onChange={(e) => setSMins(Number(e.target.value) || 30)} />
-                    </div>
-                    <div className="f-fld">
-                      <label>Mode</label>
-                      <select value={sMode} onChange={(e) => setSMode(e.target.value as 'online' | 'inperson' | 'phone')}>
-                        <option value="online">Online</option>
-                        <option value="inperson">In person</option>
-                        <option value="phone">Phone</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="f-fld">
-                    <label>Progress / Readiness Notes (Green/Amber/Red)</label>
-                    <textarea rows={2} required value={sNotes} onChange={(e) => setSNotes(e.target.value)} />
-                  </div>
-                  <div className="f-fld">
-                    <label>Next Action / Certified Testing Plan</label>
-                    <input value={sNext} onChange={(e) => setSNext(e.target.value)} />
-                  </div>
-                  <button type="submit" className="btn btn-p btn-sm">Log Session</button>
-                </form>
-              )}
-
-              {sessions.map((s, i) => (
-                <div key={i} className="gsec-card" style={{ marginBottom: 8 }}>
-                  <strong>{s.date} · {s.mins} mins ({s.mode})</strong>
-                  <div className="muted">By {s.by}</div>
-                  <p>{s.notes}</p>
-                  {s.next && <small>Next: {s.next}</small>}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        {tab === 'mentors' && <ApplicationMentorsSection app={app} />}
 
         {tab === 'score' && (
           <div className="adm-cards">

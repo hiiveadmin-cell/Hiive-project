@@ -1,7 +1,8 @@
 import type { AdminUser, ApplicationRecord, JuryScoreEntry, Permission, UserRole } from './types.js';
 import { getTeamInviteSummary } from './invites.js';
 
-export const ADM_IDLE_MS = 30 * 60 * 1000;
+export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const ADM_IDLE_MS = SESSION_TTL_MS;
 export const ADM_REQ_EVAL = 2;
 export const ADM_PASS = 'Hiive@2026';
 

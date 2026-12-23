@@ -2,6 +2,7 @@ import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import type { UserRole } from '@hiive/shared';
 import { useApp } from '../context/AppContext';
+import { LOGIN_PATH } from '../lib/authPaths';
 import {
   getDashboardPathForRole,
   getDefaultPortalRoute,
@@ -38,7 +39,7 @@ export function RequireRole({
 export function RoleHome() {
   const { user, adm } = useApp();
   if (!user) {
-    return <Navigate to="/admin/login" replace />;
+    return <Navigate to={LOGIN_PATH} replace />;
   }
   const isMentorVerified = isMentorAccountVerified(user, adm.mentors);
   return <Navigate to={getDefaultPortalRoute(user, isMentorVerified)} replace />;

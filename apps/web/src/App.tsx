@@ -1,9 +1,11 @@
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AnimatePresence, MotionConfig } from 'framer-motion';
 import type { UserRole } from '@hiive/shared';
 import { AppProvider } from './context/AppContext';
+import { LegacyHashRedirect } from './components/LegacyHashRedirect';
 import { PublicLayout } from './components/PublicLayout';
 import { RequireRole, RoleHome } from './components/RequireRole';
+import { LOGIN_PATH } from './lib/authPaths';
 import { HomePage } from './pages/public/HomePage';
 import { DomainPage } from './pages/public/DomainPage';
 import { AboutPage } from './pages/public/AboutPage';
@@ -45,7 +47,8 @@ export function App() {
   return (
     <MotionConfig reducedMotion="user">
       <AppProvider>
-        <HashRouter>
+        <BrowserRouter>
+          <LegacyHashRedirect />
           <AnimatePresence mode="wait">
             <Routes>
               <Route path="/" element={<WithPublic element={<HomePage />} />} />
@@ -64,7 +67,8 @@ export function App() {
               <Route path="/hackathons/:id/:tab" element={<WithPublic element={<HackathonPage />} />} />
               <Route path="/hackathons/:id" element={<WithPublic element={<HackathonPage />} />} />
 
-              <Route path="/admin/login" element={<AdminLoginPage />} />
+              <Route path={LOGIN_PATH} element={<AdminLoginPage />} />
+              <Route path="/admin/login" element={<Navigate to={LOGIN_PATH} replace />} />
               <Route path="/admin/signup" element={<AdminSignupPage />} />
               <Route path="/dashboard" element={<RoleHome />} />
 
@@ -110,7 +114,7 @@ export function App() {
               <Route path="*" element={<UnauthorizedPathPage />} />
             </Routes>
           </AnimatePresence>
-        </HashRouter>
+        </BrowserRouter>
       </AppProvider>
     </MotionConfig>
   );

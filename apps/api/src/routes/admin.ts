@@ -33,6 +33,13 @@ import {
   upsertMentorInSupabase,
 } from '../services/mentorStore.js';
 import {
+  persistMentorAssignmentInSupabase,
+  persistMentoringSessionInSupabase,
+  removeMentorAssignmentInSupabase,
+  syncSessionsFromSupabase,
+  validateMentorAssignment,
+} from '../services/mentorAssignmentStore.js';
+import {
   getUploadLogs,
   recordUploadLog,
   resolveBucketAndPath,
@@ -52,6 +59,7 @@ adminRouter.get('/state', async (req, res) => {
   const u = req.user!;
   const state = dataStore.getState();
   await syncMentorsFromSupabase(state);
+  await syncSessionsFromSupabase(state);
   const showPii = can('pii', u);
 
   const scopedApps = state.apps
@@ -491,59 +499,87 @@ adminRouter.post('/apps/:ref/reopen/:uid', requirePermission('viewAll'), (req, r
   res.json({ ok: true });
 });
 
-// Mentor assignment to application
-adminRouter.post('/apps/:ref/mentors', requirePermission('assignMentor'), (req, res) => {
+adminRouter.post('/apps/:ref/mentors', requirePermission('assignMentor'), async (req, res) => {
+  const ref = param(req.params.ref);
+  const mentorId = String(req.body?.mentorId || '').trim();
+  await dataStore.syncApplicationsFromSupabase();
   const state = dataStore.getState();
-  const app = state.apps.find((a) => a.ref === req.params.ref);
-  const mentor = state.mentors.find((m) => m.id === req.body.mentorId);
+  await syncMentorsFromSupabase(state);
+  const app = state.apps.find((a) => a.ref === ref);
+  const mentor = state.mentors.find((m) => m.id === mentorId);
   if (!app || !mentor) {
     res.status(404).json({ error: 'Application or mentor not found' });
     return;
   }
-  if (!app.mentors.some((m) => m.id === mentor.id)) {
-    app.mentors.push({ id: mentor.id, by: req.user!.id, at: new Date().toISOString() });
-    dataStore.logAudit(req.user!.id, 'Assigned mentor', `${app.ref} · ${mentor.name}`);
+  const check = validateMentorAssignment(app, mentor, state.apps);
+  if (!check.ok) {
+    res.status(400).json({ error: check.error });
+    return;
   }
-  res.json({ mentors: app.mentors });
+  try {
+    await persistMentorAssignmentInSupabase(app.ref, mentor.id, req.user!);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to assign mentor' });
+    return;
+  }
+  app.mentors.push({ id: mentor.id, by: req.user!.name || req.user!.id, at: new Date().toISOString() });
+  dataStore.logAudit(req.user!.id, 'Assigned mentor', `${app.ref} · ${mentor.name}`);
+  res.json({ mentors: app.mentors, app });
 });
 
-adminRouter.delete('/apps/:ref/mentors/:mid', requirePermission('assignMentor'), (req, res) => {
+adminRouter.delete('/apps/:ref/mentors/:mid', requirePermission('assignMentor'), async (req, res) => {
+  const ref = param(req.params.ref);
+  const mid = param(req.params.mid);
+  await dataStore.syncApplicationsFromSupabase();
   const state = dataStore.getState();
-  const app = state.apps.find((a) => a.ref === req.params.ref);
+  const app = state.apps.find((a) => a.ref === ref);
   if (!app) {
     res.status(404).json({ error: 'Application not found' });
     return;
   }
-  const mentor = state.mentors.find((m) => m.id === req.params.mid);
-  app.mentors = app.mentors.filter((m) => m.id !== req.params.mid);
-  dataStore.logAudit(req.user!.id, 'Removed mentor', `${app.ref} · ${mentor?.name || req.params.mid}`);
-  res.json({ mentors: app.mentors });
+  try {
+    await removeMentorAssignmentInSupabase(app.ref, mid);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to remove mentor' });
+    return;
+  }
+  const mentor = state.mentors.find((m) => m.id === mid);
+  app.mentors = app.mentors.filter((m) => m.id !== mid);
+  dataStore.logAudit(req.user!.id, 'Removed mentor', `${app.ref} · ${mentor?.name || mid}`);
+  res.json({ mentors: app.mentors, app });
 });
 
-// Log mentoring session (Mentor)
-adminRouter.post('/apps/:ref/sessions', (req, res) => {
+adminRouter.post('/apps/:ref/sessions', async (req, res) => {
   const u = req.user!;
+  const ref = param(req.params.ref);
+  await dataStore.syncApplicationsFromSupabase();
   const state = dataStore.getState();
-  const app = state.apps.find((a) => a.ref === req.params.ref);
+  const app = state.apps.find((a) => a.ref === ref);
   if (!app || !inScope(app, u)) {
     res.status(404).json({ error: 'Team not found or not assigned to you' });
     return;
   }
   const { date, mins, mode, notes, next = '' } = req.body;
   const session = {
-    mid: u.mentorId || u.id,
-    by: u.id,
-    date,
-    mins: Number(mins),
-    mode,
-    notes: String(notes).trim(),
-    next: String(next).trim(),
+    mid: u.mentorId || app.mentors?.[0]?.id || u.id,
+    by: u.name || u.id,
+    date: String(date || new Date().toISOString().slice(0, 10)),
+    mins: Number(mins) || 30,
+    mode: mode === 'inperson' || mode === 'phone' ? mode : ('online' as const),
+    notes: String(notes || '').trim(),
+    next: String(next || '').trim(),
     at: new Date().toISOString(),
   };
+  try {
+    await persistMentoringSessionInSupabase(app.ref, session, u);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to save mentoring session' });
+    return;
+  }
   state.sessions[app.ref] = state.sessions[app.ref] || [];
   state.sessions[app.ref].unshift(session);
   state.sessions[app.ref].sort((x, y) => y.date.localeCompare(x.date));
-  dataStore.logAudit(u.id, 'Logged mentoring session', `${app.ref} · ${mins} min`);
+  dataStore.logAudit(u.id, 'Logged mentoring session', `${app.ref} · ${session.mins} min`);
   res.status(201).json({ sessions: state.sessions[app.ref] });
 });
 

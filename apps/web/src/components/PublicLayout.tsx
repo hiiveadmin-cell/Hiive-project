@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { DOM, HACKS } from '@hiive/shared';
-import { apiFetch, getApiToken, hasApiBackend } from '../lib/api';
 import { useApp } from '../context/AppContext';
+import { performHeaderLogout, resolveHeaderUserAuth } from '../lib/headerUserAuth';
+import { HeaderUserMenu } from './HeaderUserMenu';
 import { HiiveMark, Ic } from './Icons';
 
 export function PublicLayout({ children }: { children: React.ReactNode }) {
-  const { lang, setLang, fs, setFs, hc, setHc, L, user, signOut } = useApp();
+  const { lang, setLang, fs, setFs, hc, setHc, L, adm, user, signOut } = useApp();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [openDrop, setOpenDrop] = useState<string | null>(null);
   const loc = useLocation();
@@ -26,16 +27,10 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
     return '';
   };
 
-  const isAdminRole = Boolean(user && (user.role === 'admin' || user.role === 'superadmin'));
-  const showLogout = Boolean(user && !isAdminRole);
-  const loginTarget = isAdminRole ? '/admin/dashboard' : '/admin/login';
+  const authInfo = resolveHeaderUserAuth(user, adm.mentors);
 
   const handleLogout = () => {
-    if (hasApiBackend() && getApiToken()) {
-      void apiFetch('/auth/logout', { method: 'POST' });
-    }
-    signOut();
-    setDrawerOpen(false);
+    performHeaderLogout(signOut, () => setDrawerOpen(false));
   };
   const visibleHacks = HACKS.filter((h) => h.id === 'biodegradable-packaging');
 
@@ -197,18 +192,6 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
                 <Link to="/events">{L('Events', 'कार्यक्रम')}</Link>
               </li>
 
-              <li className="nav-team">
-                {showLogout ? (
-                  <button type="button" className="ddb" onClick={handleLogout}>
-                    <Ic name="shield" size={15} /> {L('Logout', 'लॉगआउट')}
-                  </button>
-                ) : (
-                  <Link to={loginTarget}>
-                    <Ic name="shield" size={15} /> {L('Login', 'लॉगिन')}
-                  </Link>
-                )}
-              </li>
-
               <li className={cur('partners')}>
                 <Link to="/partners">{L('Our Partners', 'आमचे भागीदार')}</Link>
               </li>
@@ -230,6 +213,8 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
           <Link to="/visit" className="btn btn-honey btn-sm hd-cta">
             <Ic name="calendar" size={17} /> {L('Book a Visit', 'भेट बुक करा')}
           </Link>
+
+          <HeaderUserMenu onAction={() => setDrawerOpen(false)} />
 
           <button
             type="button"
@@ -266,12 +251,15 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
               ))}
             </div>
             <Link to="/events"><Ic name="calendar" size={18} />{L('Events', 'कार्यक्रम')}</Link>
-            {showLogout ? (
-              <button type="button" className="drawer-btn" onClick={handleLogout}>
-                <Ic name="shield" size={18} />{L('Logout', 'लॉगआउट')}
-              </button>
+            {authInfo.isLoggedIn ? (
+              <>
+                <Link to={authInfo.dashboardPath}><Ic name="chart" size={18} />{L('Dashboard', 'डॅशबोर्ड')}</Link>
+                <button type="button" className="drawer-btn" onClick={handleLogout}>
+                  <Ic name="lock" size={18} />{L('Logout', 'लॉगआउट')}
+                </button>
+              </>
             ) : (
-              <Link to={loginTarget}><Ic name="shield" size={18} />{L('Login', 'लॉगिन')}</Link>
+              <Link to={authInfo.loginPath}><Ic name="shield" size={18} />{L('Login', 'लॉगिन')}</Link>
             )}
             <div className="grp">{L('More', 'अधिक')}</div>
             <Link to="/partners"><Ic name="users" size={18} />{L('Our Partners', 'आमचे भागीदार')}</Link>
@@ -365,7 +353,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
           </div>
           <div className="fbot">
             <span>© 2026 HiiVE. {L('All rights reserved.', 'सर्व हक्क राखीव.')}</span>
-            <Link className="ftr-staff" to={loginTarget}>
+            <Link className="ftr-staff" to={authInfo.isLoggedIn ? authInfo.dashboardPath : authInfo.loginPath}>
               <Ic name="shield" size={14} /> {L('HiiVE team login', 'HiiVE टीम लॉगिन')}
             </Link>
             <span>{L('Last updated: 12 October 2026', 'शेवटचे अद्यतन: १२ ऑक्टोबर २०२६')}</span>

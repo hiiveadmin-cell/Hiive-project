@@ -9,6 +9,7 @@ import {
   type InviteStatus,
 } from '@hiive/shared';
 import { getSupabaseAdmin } from '../config/supabase.js';
+import { loadMentorAssignmentsByRef } from './mentorAssignmentStore.js';
 
 // In DEMO_MODE (or before Supabase credentials are supplied), the API runs against
 // the deterministic seed store and logs every mutation to the immutable audit trail.
@@ -201,6 +202,7 @@ class DataStore {
       }
 
       const existingByRef = new Map(this.state.apps.map((a) => [a.ref, a]));
+      const assignmentsByRef = await loadMentorAssignmentsByRef();
       const seenRefs = new Set<string>();
       const hydrated: ApplicationRecord[] = [];
 
@@ -284,7 +286,7 @@ class DataStore {
           answers: Array.isArray(row.answers) ? (row.answers as string[]) : [],
           citizen: Boolean(row.citizenship_declared),
           mentorMode: row.mentor_mode === 'choose' ? 'choose' : 'assign',
-          mentors: existing?.mentors || [],
+          mentors: assignmentsByRef ? assignmentsByRef.get(ref) || [] : existing?.mentors || [],
           status: String(row.status || 'submitted') as AppStatus,
           inviteCompletion,
           screen: row.screened_at

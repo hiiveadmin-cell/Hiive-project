@@ -3,6 +3,7 @@ import { ROLES } from '@hiive/shared';
 import { useApp } from '../../context/AppContext';
 import { HiiveMark, Ic } from '../../components/Icons';
 import { PageTransition } from '../../components/MotionPrimitives';
+import { LOGIN_PATH } from '../../lib/authPaths';
 import { getDefaultPortalRoute } from '../../lib/portalRoutes';
 import { isMentorAccountVerified } from '../../lib/portalSidebars';
 import '../../styles/unauthorizedPage.css';
@@ -17,7 +18,7 @@ export function UnauthorizedPathPage({ requestedPath }: UnauthorizedPathPageProp
   const pathLabel = requestedPath || loc.pathname;
   const loginNext = encodeURIComponent(`${loc.pathname}${loc.search}`);
   const isMentorVerified = isMentorAccountVerified(user, adm.mentors);
-  const dashboardPath = user ? getDefaultPortalRoute(user, isMentorVerified) : '/admin/login';
+  const dashboardPath = user ? getDefaultPortalRoute(user, isMentorVerified) : LOGIN_PATH;
 
   return (
     <PageTransition keyId="unauthorized-path">
@@ -67,7 +68,7 @@ export function UnauthorizedPathPage({ requestedPath }: UnauthorizedPathPageProp
                 <Ic name="home" size={16} /> Go to Dashboard
               </Link>
             ) : (
-              <Link to={`/admin/login?next=${loginNext}`} className="btn btn-p">
+              <Link to={`${LOGIN_PATH}?next=${loginNext}`} className="btn btn-p">
                 <Ic name="shield" size={16} /> Login
               </Link>
             )}

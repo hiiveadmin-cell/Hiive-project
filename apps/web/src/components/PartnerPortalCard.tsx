@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import { LOGIN_PATH } from '../lib/authPaths';
 import { Ic } from './Icons';
 import '../styles/partnerPortalCard.css';
 
@@ -23,7 +24,7 @@ export function PartnerPortalCard() {
         </div>
       </div>
       <div className="pp-act">
-        <Link to="/admin/login" className="btn btn-navy pp-btn">
+        <Link to={LOGIN_PATH} className="btn btn-navy pp-btn">
           <Ic name="users" size={17} />
           <span>{L('Partner login', 'भागीदार लॉगिन')}</span>
         </Link>

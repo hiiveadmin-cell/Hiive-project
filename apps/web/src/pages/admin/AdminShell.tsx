@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { ROLES, hackShort } from '@hiive/shared';
 import { useApp } from '../../context/AppContext';
 import { Ic } from '../../components/Icons';
+import { LOGIN_PATH } from '../../lib/authPaths';
 import { PortalSidebar } from '../../components/PortalSidebar';
 import { UnauthorizedPathPage } from '../public/UnauthorizedPathPage';
 import {
@@ -83,7 +84,7 @@ export function AdminShell({
               className="btn btn-s btn-sm"
               onClick={() => {
                 signOut();
-                nav('/admin/login');
+                nav(LOGIN_PATH);
               }}
             >
               Sign out
