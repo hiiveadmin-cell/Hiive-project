@@ -43,9 +43,8 @@ export function AdminShell({
     .slice(0, 2)
     .toUpperCase();
 
-  const scopeLabel = user.hacks.includes('*')
-    ? 'All hackathons'
-    : user.hacks.map(hackShort).join(', ');
+  const scopeLabel = user.hacks.includes('*') ? 'All hackathons' : user.hacks.map(hackShort).join(', ');
+  const isAdmin = user.role === 'admin' || user.role === 'superadmin';
 
   return (
     <div className="adm-shell">
@@ -58,12 +57,7 @@ export function AdminShell({
       <div className="adm-main">
         <header className="adm-bar">
           <div className="adm-bar-l">
-            <button
-              type="button"
-              className="adm-burger"
-              onClick={() => setSbOpen(!sbOpen)}
-              aria-label="Toggle sidebar"
-            >
+            <button type="button" className="adm-burger" onClick={() => setSbOpen(!sbOpen)} aria-label="Toggle sidebar">
               <Ic name="menu" size={20} />
             </button>
             <h1>{title}</h1>

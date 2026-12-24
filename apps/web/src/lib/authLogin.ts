@@ -27,6 +27,16 @@ export async function authenticateWithPassword(
       return { ok: false, error: res.error };
     }
     if (res.data.token && res.data.user) {
+      if (supabase) {
+        // Partners are saved in Supabase, so it needs its own session
+        const { error } = await supabase.auth.signInWithPassword({
+          email: res.data.user.email,
+          password,
+        });
+        if (error && ['admin', 'superadmin'].includes(res.data.user.role)) {
+          window.alert(`Supabase sign-in failed: ${error.message}`);
+        }
+      }
       return { ok: true, user: res.data.user, token: res.data.token };
     }
     return { ok: false, error: 'Unable to sign in right now. Please try again.' };

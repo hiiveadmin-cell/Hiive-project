@@ -28,11 +28,13 @@ import { MentorPersonalDetailsPage } from './pages/admin/MentorPersonalDetailsPa
 import { ParticipantHackathonsPage } from './pages/admin/ParticipantHackathonsPage';
 import { ParticipantMentorPage } from './pages/admin/ParticipantMentorPage';
 import { ParticipantPersonalDetailPage } from './pages/admin/ParticipantPersonalDetailPage';
+import { AdminPartnersPage } from './pages/admin/AdminPartnersPage';
 import { SchedulePage } from './pages/admin/SchedulePage';
 import { ResultsPage } from './pages/admin/ResultsPage';
 import { TeamAccessPage } from './pages/admin/TeamAccessPage';
 import { AuditLogPage } from './pages/admin/AuditLogPage';
 import { UnauthorizedPathPage } from './pages/public/UnauthorizedPathPage';
+import { ParticipantDashboardPage } from './pages/participant/ParticipantDashboardPage';
 
 const ADMINS: UserRole[] = ['superadmin', 'admin'];
 
@@ -107,13 +109,25 @@ export function App() {
               <Route path="/admin/results" element={guard(ADMINS, <ResultsPage />)} />
               <Route path="/admin/team" element={guard(['superadmin'], <TeamAccessPage />)} />
               <Route path="/admin/audit" element={guard(ADMINS, <AuditLogPage />)} />
+              <Route path="/admin/partners" element={guard(ADMINS, <AdminPartnersPage />)} />
 
+              <Route path="/jury/dashboard" element={guard(['jury'], <AdminDashboardPage />)} />
+              <Route path="/partner/dashboard" element={guard(['partner'], <AdminDashboardPage />)} />
+              <Route path="/mentor/dashboard" element={guard(['mentor'], <AdminDashboardPage />)} />
+              <Route path="/participant/dashboard" element={guard(['participant'], <ParticipantDashboardPage />)} />
               <Route path="/participant/*" element={<UnauthorizedPathPage />} />
               <Route path="/mentor/*" element={<UnauthorizedPathPage />} />
               <Route path="/jury/*" element={<UnauthorizedPathPage />} />
               <Route path="/partner/*" element={<UnauthorizedPathPage />} />
               <Route path="/admin/*" element={<UnauthorizedPathPage />} />
               <Route path="*" element={<UnauthorizedPathPage />} />
+              {/* <Route path="/admin/schedule" element={guard([...ADMINS, 'jury'], <SchedulePage />)} />
+              <Route path="/admin/results" element={guard(REVIEWERS, <ResultsPage />)} />
+              <Route path="/admin/team" element={guard(ADMINS, <TeamAccessPage />)} />
+              <Route path="/admin/audit" element={guard(ADMINS, <AuditLogPage />)} /> */}
+
+
+              <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </AnimatePresence>
         </BrowserRouter>
