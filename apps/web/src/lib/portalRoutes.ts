@@ -62,6 +62,7 @@ export function isRouteAllowedForPortal(
     return (
       pathname === '/partner/dashboard' ||
       pathname === '/partner/mentors' ||
+      pathname === '/partner/jury' ||
       pathname.startsWith('/partner/mentors/')
     );
   }
@@ -78,7 +79,8 @@ export function isRouteAllowedForPortal(
       pathname.startsWith('/admin/mentors/') ||
       pathname === '/admin/schedule' ||
       pathname === '/admin/results' ||
-      pathname === '/admin/audit'
+      pathname === '/admin/audit' ||
+      pathname === '/admin/partners'
     );
   }
 

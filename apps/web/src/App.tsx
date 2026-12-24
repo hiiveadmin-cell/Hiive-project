@@ -96,8 +96,6 @@ export function App() {
               <Route path="/jury/results" element={guard(['jury'], <ResultsPage />)} />
 
               <Route path="/partner" element={<Navigate to="/partner/dashboard" replace />} />
-              <Route path="/partner/dashboard" element={guard(['partner'], <AdminDashboardPage />)} />
-              <Route path="/partner/mentors" element={guard(['partner'], <MentorsPage />)} />
               <Route path="/partner/mentors/:id" element={guard(['partner'], <MentorProfilePage />)} />
 
               <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />

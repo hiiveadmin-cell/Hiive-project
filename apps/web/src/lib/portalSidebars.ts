@@ -78,6 +78,7 @@ export function getPortalSidebar(
       items: [
         { to: dashboardTo, label: 'Dashboard', icon: 'chart' },
         { to: `${base}/mentors`, label: 'Mentors', icon: 'bulb' },
+        { to: `${base}/jury`, label: 'Jury', icon: 'users' },
       ],
     };
   }
@@ -101,7 +102,8 @@ export function getPortalSidebar(
       { to: `${base}/mentors`, label: 'Mentors', icon: 'bulb' },
       { to: `${base}/schedule`, label: 'Evaluation schedule', icon: 'calendar' },
       { to: `${base}/results`, label: 'Shortlist & results', icon: 'trophy' },
-    ];
+    ];    items.push({ to: `${base}/partners`, label: 'Partners', icon: 'globe' });
+
     if (can('team', user)) {
       items.push({ to: `${base}/team`, label: 'Team & access', icon: 'users' });
     }
