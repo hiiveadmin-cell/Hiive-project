@@ -1,4 +1,5 @@
 import { CRIT, TEAM_SIZE } from './rules.js';
+import { buildDefaultRubricsMap } from './scoringMetrics.js';
 import type {
   AdminState,
   AdminUser,
@@ -150,6 +151,8 @@ export function createSeedState(): AdminState {
     apps,
     scores: {},
     mentors: MS.mentors,
+    juryMembers: [],
+    scoringRubrics: buildDefaultRubricsMap(),
     sessions: {},
     meetings: {},
     mentorChats: {},

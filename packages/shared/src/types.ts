@@ -3,6 +3,7 @@ export type FontSize = 'sm' | 'md' | 'lg';
 export type UserRole = 'superadmin' | 'admin' | 'jury' | 'partner' | 'mentor' | 'participant';
 export type AppStatus = 'submitted' | 'eligible' | 'ineligible' | 'shortlisted' | 'waitlisted' | 'notselected';
 export type MentorStatus = 'pending' | 'approved' | 'rejected';
+export type JuryStatus = 'pending' | 'approved' | 'rejected';
 export type AvailMark = 'y' | 'm' | 'n';
 
 export type Permission =
@@ -20,6 +21,8 @@ export type Permission =
   | 'mentors'
   | 'approveMentor'
   | 'assignMentor'
+  | 'juryMembers'
+  | 'approveJury'
   | 'availability'
   | 'schedule';
 
@@ -31,6 +34,7 @@ export interface AdminUser {
   hacks: string[];
   active: boolean;
   mentorId?: string;
+  juryId?: string;
   last?: string;
 }
 
@@ -107,6 +111,21 @@ export interface ApplicationRecord {
   screen: ScreenDecision | null;
 }
 
+export interface JuryHierarchicalMetricScore {
+  label: string;
+  score: number;
+  maxScore: number;
+}
+
+export interface JuryHierarchicalCategoryScore {
+  code: string;
+  name: string;
+  subtotal: number;
+  maxScore: number;
+  justification: string;
+  metrics: Record<string, JuryHierarchicalMetricScore>;
+}
+
 export interface JuryScoreEntry {
   c: Record<string, number>;
   comment: string;
@@ -115,6 +134,12 @@ export interface JuryScoreEntry {
   state: 'draft' | 'submitted' | 'recused';
   at: string;
   note?: string;
+  evaluatorRole?: UserRole;
+  categoryJustifications?: Record<string, string>;
+  hierarchicalScores?: Record<string, JuryHierarchicalCategoryScore>;
+  recReason?: string;
+  juryNotes?: string;
+  submittedAt?: string;
 }
 
 export interface MentorEducation {
@@ -175,6 +200,54 @@ export interface MentorRecord {
   langs: string[];
   cv: string;
   status: MentorStatus;
+  at: string;
+  sample: boolean;
+  decided?: ScreenDecision;
+}
+
+export interface JuryMemberRecord {
+  id: string;
+  ref: string;
+  sal: string;
+  name: string;
+  gender: string;
+  nat: string;
+  email: string;
+  mobile: string;
+  state: string;
+  city: string;
+  li: string;
+  idt: string;
+  idf: string;
+  photo: string;
+  edu: MentorEducation[];
+  certs: MentorCert[];
+  certFiles: string[];
+  assoc: 'yes' | 'no' | '';
+  org: string;
+  orgt: string;
+  desig: string;
+  dept: string;
+  orgCity: string;
+  orgSince: string;
+  orgEmail: string;
+  noc: string;
+  free: string;
+  exp: number;
+  prevEval: string;
+  prevEvalDet: string;
+  doms: string[];
+  areas: string[];
+  research: string;
+  pubs: string;
+  pat: string;
+  scholar: string;
+  bio: string;
+  hacks: string[];
+  mode: string;
+  langs: string[];
+  cv: string;
+  status: JuryStatus;
   at: string;
   sample: boolean;
   decided?: ScreenDecision;
@@ -284,12 +357,36 @@ export interface AuditEntry {
   det: string;
 }
 
+export interface EvaluationSubMetric {
+  key: string;
+  label: string;
+  maxScore: number;
+  order: number;
+}
+
+export interface EvaluationCategory {
+  code: string;
+  name: string;
+  maxScore: number;
+  order: number;
+  metrics: EvaluationSubMetric[];
+}
+
+export interface HackathonScoringRubric {
+  hackathonId: string;
+  source: string;
+  totalMaxScore: number;
+  categories: EvaluationCategory[];
+}
+
 export interface AdminState {
   v: number;
   evals: Record<string, EvalRound>;
   apps: ApplicationRecord[];
   scores: Record<string, Record<string, JuryScoreEntry>>;
   mentors: MentorRecord[];
+  juryMembers?: JuryMemberRecord[];
+  scoringRubrics?: Record<string, HackathonScoringRubric>;
   sessions: Record<string, MentoringSession[]>;
   meetings?: Record<string, MentorMeeting[]>;
   mentorChats?: Record<string, MentorChatMessage[]>;

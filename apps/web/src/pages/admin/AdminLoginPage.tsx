@@ -5,8 +5,9 @@ import { HiiveMark, Ic } from '../../components/Icons';
 import { PageTransition } from '../../components/MotionPrimitives';
 import { apiFetch, hasApiBackend, setApiToken } from '../../lib/api';
 import { authenticateWithPassword } from '../../lib/authLogin';
+import { SIGNUP_PATH } from '../../lib/authPaths';
 import { resolvePostAuthPath } from '../../lib/portalRoutes';
-import type { MentorRecord } from '@hiive/shared';
+import type { JuryMemberRecord, MentorRecord } from '@hiive/shared';
 
 export function AdminLoginPage() {
   const { adm, user, signInDemo, verifyCredentials, expired, L } = useApp();
@@ -14,8 +15,11 @@ export function AdminLoginPage() {
   const [sp] = useSearchParams();
   const rawNext = sp.get('next');
   const safeNext = rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : null;
-  const postLoginPath = (targetUser: NonNullable<typeof user>, mentors = adm.mentors) =>
-    resolvePostAuthPath(targetUser, safeNext, mentors);
+  const postLoginPath = (
+    targetUser: NonNullable<typeof user>,
+    mentors = adm.mentors,
+    juryMembers = adm.juryMembers || []
+  ) => resolvePostAuthPath(targetUser, safeNext, mentors, juryMembers);
 
   const [identifier, setIdentifier] = useState('');
   const [pass, setPass] = useState('');
@@ -63,16 +67,28 @@ export function AdminLoginPage() {
 
       setFailCount(0);
       let mentorsForRoute = adm.mentors;
+      let juryForRoute = adm.juryMembers || [];
       if (authRes.token) {
         setApiToken(authRes.token);
-        if (authRes.user.role === 'mentor' && hasApiBackend()) {
-          const stateRes = await apiFetch<{ mentors?: MentorRecord[] }>('/admin/state');
-          if (stateRes.ok && Array.isArray(stateRes.data.mentors)) {
-            mentorsForRoute = stateRes.data.mentors;
+        if (
+          (authRes.user.role === 'mentor' || authRes.user.role === 'jury') &&
+          hasApiBackend()
+        ) {
+          const stateRes = await apiFetch<{
+            mentors?: MentorRecord[];
+            juryMembers?: JuryMemberRecord[];
+          }>('/admin/state');
+          if (stateRes.ok) {
+            if (Array.isArray(stateRes.data.mentors)) {
+              mentorsForRoute = stateRes.data.mentors;
+            }
+            if (Array.isArray(stateRes.data.juryMembers)) {
+              juryForRoute = stateRes.data.juryMembers;
+            }
           }
         }
       }
-      const nextTarget = postLoginPath(authRes.user, mentorsForRoute);
+      const nextTarget = postLoginPath(authRes.user, mentorsForRoute, juryForRoute);
       setLoginRedirect(nextTarget);
       signInDemo(authRes.user.id, authRes.user);
       nav(nextTarget, { replace: true });
@@ -145,11 +161,14 @@ export function AdminLoginPage() {
             <div className="demo-hd">
               <span>
                 New team member?{' '}
-                <Link to={safeNext ? `/admin/signup?next=${encodeURIComponent(safeNext)}` : '/admin/signup'}>
+                <Link to={safeNext ? `${SIGNUP_PATH}?next=${encodeURIComponent(safeNext)}` : SIGNUP_PATH}>
                   <strong>Sign up with Email OTP</strong>
                 </Link>
               </span>
               <Link to="/" className="muted">← View public site</Link>
+            </div>
+            <div style={{ marginTop: 8, fontSize: '0.85rem' }}>
+              <Link to="/jury/login"><strong>Jury Member Portal Sign In →</strong></Link>
             </div>
           </div>
         </div>

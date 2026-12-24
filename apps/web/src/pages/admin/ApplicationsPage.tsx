@@ -85,7 +85,7 @@ export function ApplicationsPage() {
   const exportCsv = () => {
     const hdr = ['Ref', 'Registered At', 'Hackathon', 'Team', 'Title', 'Category', 'District', 'Status', 'JuryScores', 'AvgScore'];
     const rows = scoped.map((a) => {
-      const sc = computeAppScore(a.hack, adm.scores[a.ref]);
+      const sc = computeAppScore(a.hack, adm.scores[a.ref], adm.scoringRubrics, adm.users);
       const dt = formatRegistrationDateTime(a.submitted);
       const regAt = dt.time ? `${dt.date} ${dt.time}` : dt.date;
       return [
@@ -146,7 +146,7 @@ export function ApplicationsPage() {
   };
 
   return (
-    <AdminShell title={user.role === 'mentor' ? 'My teams' : 'Applications'}>
+    <AdminShell title={user.role === 'mentor' ? 'My teams' : user.role === 'jury' ? 'Teams' : 'Applications'}>
       {user.role === 'mentor' ? (
         <MentorTeamsView scopedApps={scoped} />
       ) : (
@@ -216,7 +216,7 @@ export function ApplicationsPage() {
               <tbody>
                 {scoped.map((a) => {
                   const st = APP_ST[a.status] || [a.status, 'mute'];
-                  const sc = computeAppScore(a.hack, adm.scores[a.ref]);
+                  const sc = computeAppScore(a.hack, adm.scores[a.ref], adm.scoringRubrics, adm.users);
                   const myScore = adm.scores[a.ref]?.[user.id];
                   const showAvg = !isJuryHiddenAvg || myScore?.state === 'submitted';
                   const regAt = formatRegistrationDateTime(a.submitted);
@@ -249,11 +249,31 @@ export function ApplicationsPage() {
                         )}
                       </td>
                       <td>
-                        {sc.n} scored
-                        {showAvg && sc.avg !== null ? ` · Avg ${sc.avg}` : isJuryHiddenAvg ? ' · Avg hidden' : ''}
+                        {showAvg && sc.adminOverride ? (
+                          <>
+                            <span className="pill win">Final {sc.avg} (Admin)</span>
+                            {sc.juryCount > 0 && (
+                              <div className="muted" style={{ fontSize: 11.5, marginTop: 4 }}>
+                                {sc.juryCount} jury listed
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            {sc.n} scored
+                            {showAvg && sc.avg !== null
+                              ? ` · Avg ${sc.avg}`
+                              : isJuryHiddenAvg
+                                ? ' · Avg hidden'
+                                : ''}
+                          </>
+                        )}
                       </td>
                       <td>
-                        <Link to={`${portalBase}/applications/${a.ref}`} className="btn btn-s btn-sm">
+                        <Link
+                          to={`${portalBase}/${user.role === 'jury' ? 'teams' : 'applications'}/${a.ref}`}
+                          className="btn btn-s btn-sm"
+                        >
                           Open
                         </Link>
                       </td>
@@ -263,7 +283,9 @@ export function ApplicationsPage() {
                 {scoped.length === 0 && (
                   <tr>
                     <td colSpan={9} className="muted" style={{ textAlign: 'center', padding: 24 }}>
-                      No applications match the selected filters.
+                      {user.role === 'jury'
+                        ? 'No teams match the selected filters.'
+                        : 'No applications match the selected filters.'}
                     </td>
                   </tr>
                 )}

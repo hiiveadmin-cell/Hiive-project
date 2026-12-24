@@ -5,16 +5,13 @@ import { LOGIN_PATH } from '../../lib/authPaths';
 import { openStoredMediaFile } from '../../lib/mediaFiles';
 import { ApplicationMediaSection } from '../../components/ApplicationMediaSection';
 import { ApplicationMentorsSection } from '../../components/ApplicationMentorsSection';
+import { ApplicationScoreSection } from '../../components/ApplicationScoreSection';
 import {
   APP_ST,
-  CRIT,
-  EVAL_ST,
   INELIG_REASONS,
-  RECS,
   autoChecks,
   can,
   computeAppScore,
-  critTotal,
   getMemberInviteStatus,
   getTeamInviteSummary,
   hackEn,
@@ -23,8 +20,9 @@ import {
 import { useApp } from '../../context/AppContext';
 import { AdminShell } from './AdminShell';
 import { Ic } from '../../components/Icons';
+import { JuryTeamDetailView } from '../../components/JuryTeamDetailView';
 import { MentorTeamDetailView } from '../../components/MentorTeamDetailView';
-import { AnimatedBar, PageTransition } from '../../components/MotionPrimitives';
+import { PageTransition } from '../../components/MotionPrimitives';
 import { getPortalBasePrefix } from '../../lib/portalRoutes';
 
 export function ApplicationDetailPage() {
@@ -37,22 +35,7 @@ export function ApplicationDetailPage() {
   const [ineligReason, setIneligReason] = useState<string>(INELIG_REASONS[0]);
   const [ineligNote, setIneligNote] = useState('');
 
-  // Scoring local state
   const app = adm.apps.find((a) => a.ref === ref);
-  const existingScore = user && app ? adm.scores[app.ref]?.[user.id] : undefined;
-  const critList = app ? CRIT[app.hack]?.list || [] : [];
-
-  const [scoresMap, setScoresMap] = useState<Record<string, number>>(() => {
-    if (existingScore?.c) return { ...existingScore.c };
-    const init: Record<string, number> = {};
-    critList.forEach(([k]) => {
-      init[k] = 7;
-    });
-    return init;
-  });
-  const [comment, setComment] = useState(existingScore?.comment || '');
-  const [rec, setRec] = useState(existingScore?.rec || RECS[1]);
-  const [recuseReason, setRecuseReason] = useState('');
 
   const [fileErr, setFileErr] = useState('');
   const [screenErr, setScreenErr] = useState('');
@@ -66,11 +49,17 @@ export function ApplicationDetailPage() {
   };
 
   if (!user || !app) {
+    const isJury = user?.role === 'jury';
     return (
-      <AdminShell title="Application not found">
+      <AdminShell title={isJury ? 'Team not found' : 'Application not found'}>
         <div className="adm-panel">
-          <p>Application <code>{ref}</code> was not found.</p>
-          <Link to={user ? `${getPortalBasePrefix(user.role)}/applications` : LOGIN_PATH} className="btn btn-p btn-sm">← Back to applications</Link>
+          <p>{isJury ? 'Team' : 'Application'} <code>{ref}</code> was not found.</p>
+          <Link
+            to={user ? `${getPortalBasePrefix(user.role)}/${isJury ? 'teams' : 'applications'}` : LOGIN_PATH}
+            className="btn btn-p btn-sm"
+          >
+            ← Back to {isJury ? 'teams' : 'applications'}
+          </Link>
         </div>
       </AdminShell>
     );
@@ -80,14 +69,20 @@ export function ApplicationDetailPage() {
     return <MentorTeamDetailView app={app} />;
   }
 
+  if (user.role === 'jury') {
+    return <JuryTeamDetailView app={app} />;
+  }
+
   const st = APP_ST[app.status] || [app.status, 'mute'];
   const checks = autoChecks(app);
   const inviteSummary = getTeamInviteSummary(app);
   const registrationComplete = isRegistrationComplete(app);
-  const scSummary = computeAppScore(app.hack, adm.scores[app.ref]);
-  const allAppScores = Object.entries(adm.scores[app.ref] || {});
-  const myScore = adm.scores[app.ref]?.[user.id];
-  const hiddenForJury = user.role === 'jury' && myScore?.state !== 'submitted';
+  const scSummary = computeAppScore(
+    app.hack,
+    adm.scores[app.ref],
+    adm.scoringRubrics,
+    adm.users
+  );
 
   const markStatus = async (status: 'eligible' | 'ineligible') => {
     setScreenErr('');
@@ -127,31 +122,6 @@ export function ApplicationDetailPage() {
       ),
     }));
     logAudit(`Screened ${status}`, `${app.ref} · ${app.team}${status === 'ineligible' ? ` (${ineligReason})` : ''}`);
-  };
-
-  const saveScore = (state: 'draft' | 'submitted' | 'recused') => {
-    updateAdm((prev) => ({
-      ...prev,
-      scores: {
-        ...prev.scores,
-        [app.ref]: {
-          ...(prev.scores[app.ref] || {}),
-          [user.id]: {
-            c: state === 'recused' ? {} : scoresMap,
-            comment: state === 'recused' ? recuseReason || 'Conflict of interest declared' : comment,
-            rec: state === 'recused' ? 'Hold' : rec,
-            coi: state !== 'recused',
-            state,
-            at: new Date().toLocaleDateString('en-GB'),
-            note: state === 'recused' ? recuseReason : undefined,
-          },
-        },
-      },
-    }));
-    logAudit(
-      state === 'submitted' ? 'Submitted jury score' : state === 'recused' ? 'Declared COI recusal' : 'Saved score draft',
-      `${app.ref} · ${app.team} (${state === 'recused' ? 'Recused' : `${critTotal(app.hack, scoresMap)}/100`})`
-    );
   };
 
   const canSeePii = can('pii', user);
@@ -336,115 +306,7 @@ export function ApplicationDetailPage() {
 
         {tab === 'mentors' && <ApplicationMentorsSection app={app} />}
 
-        {tab === 'score' && (
-          <div className="adm-cards">
-            {can('score', user) && (EVAL_ST as readonly string[]).includes(app.status) && (
-              <div className="adm-panel">
-                <h3>Your Evaluation ({CRIT[app.hack]?.src})</h3>
-                <div style={{ margin: '12px 0' }}>
-                  <strong>Total Weighted Score: {critTotal(app.hack, scoresMap)} / 100</strong>
-                  <AnimatedBar value={critTotal(app.hack, scoresMap)} max={100} color="#0A1A33" />
-                </div>
-
-                {critList.map(([k, lbl, weight]) => (
-                  <div key={k} className="sc-row" style={{ marginBottom: 10 }}>
-                    <div className="sc-row-top">
-                      <strong>{k}. {lbl} ({weight}%)</strong>
-                      <span>{scoresMap[k] ?? 0} / 10</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={10}
-                      step={0.5}
-                      value={scoresMap[k] ?? 7}
-                      onChange={(e) => setScoresMap({ ...scoresMap, [k]: Number(e.target.value) })}
-                    />
-                  </div>
-                ))}
-
-                <div className="f-fld">
-                  <label>Recommendation</label>
-                  <select value={rec} onChange={(e) => setRec(e.target.value)}>
-                    {RECS.map((r) => <option key={r}>{r}</option>)}
-                  </select>
-                </div>
-
-                <div className="f-fld">
-                  <label>Per-Criterion & Overall Justification *</label>
-                  <textarea
-                    rows={3}
-                    placeholder="Record evidence, strengths and concerns..."
-                    value={comment}
-                    onChange={(e) => setComment(e.target.value)}
-                  />
-                </div>
-
-                <div className="hcard-act">
-                  <button type="button" className="btn btn-p btn-sm" onClick={() => saveScore('submitted')}>
-                    Submit Final Score
-                  </button>
-                  <button type="button" className="btn btn-s btn-sm" onClick={() => saveScore('draft')}>
-                    Save Draft
-                  </button>
-                </div>
-
-                <div style={{ marginTop: 16, borderTop: '1px solid var(--ln)', paddingTop: 12 }}>
-                  <label className="muted" style={{ fontSize: 12 }}>Conflict of Interest? Recuse instead:</label>
-                  <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
-                    <input
-                      placeholder="Recusal reason..."
-                      value={recuseReason}
-                      onChange={(e) => setRecuseReason(e.target.value)}
-                    />
-                    <button type="button" className="btn btn-s btn-sm" onClick={() => saveScore('recused')}>
-                      Declare COI Recusal
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="adm-panel">
-              <h3>Jury Evaluations Summary</h3>
-              {hiddenForJury ? (
-                <div className="adm-banner warn">
-                  Blind scoring active: other jury scores and averages remain hidden until you submit your own evaluation.
-                </div>
-              ) : (
-                <>
-                  <p>
-                    Submitted scores: <strong>{scSummary.n}</strong> · Mean:{' '}
-                    <strong>{scSummary.avg ?? '—'}</strong> · Spread: <strong>{scSummary.spread}</strong>
-                  </p>
-                  {scSummary.spread >= 20 && (
-                    <div className="adm-banner warn">
-                      Wide jury spread ({scSummary.spread} points) — review individual notes before shortlisting.
-                    </div>
-                  )}
-                  <div style={{ marginTop: 12 }}>
-                    {allAppScores.map(([uid, sc]) => {
-                      const u = adm.users.find((x) => x.id === uid);
-                      return (
-                        <div key={uid} className="gsec-card" style={{ marginBottom: 8 }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                            <strong>{u?.name || uid}</strong>
-                            <span className={`pill ${sc.state === 'submitted' ? 'open' : 'soon'}`}>
-                              {sc.state === 'recused'
-                                ? 'Recused (COI)'
-                                : `${critTotal(app.hack, sc.c)}/100 · ${sc.rec}`}
-                            </span>
-                          </div>
-                          <p style={{ marginTop: 6, fontSize: 13 }}>{sc.comment}</p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        )}
+        {tab === 'score' && <ApplicationScoreSection app={app} />}
       </PageTransition>
     </AdminShell>
   );

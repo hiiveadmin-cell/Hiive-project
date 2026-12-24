@@ -1,5 +1,21 @@
-import type { AdminUser, ApplicationRecord, JuryScoreEntry, Permission, UserRole } from './types.js';
+import type {
+  AdminUser,
+  ApplicationRecord,
+  HackathonScoringRubric,
+  JuryScoreEntry,
+  Permission,
+  UserRole,
+} from './types.js';
 import { getTeamInviteSummary } from './invites.js';
+import {
+  computeScoreSummaryWithAdminOverride,
+  type AppScoreSummary,
+} from './adminScoreOverride.js';
+import {
+  calculateRubricScoreTotal,
+  hasRubricMetricKeys,
+  resolveHackathonRubric,
+} from './scoringMetrics.js';
 
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const ADM_IDLE_MS = SESSION_TTL_MS;
@@ -30,6 +46,8 @@ export const CAN: Record<Permission, UserRole[]> = {
   mentors: ['superadmin', 'admin', 'partner'],
   approveMentor: ['superadmin', 'admin'],
   assignMentor: ['superadmin', 'admin', 'partner'],
+  juryMembers: ['superadmin', 'admin'],
+  approveJury: ['superadmin', 'admin'],
   availability: ['jury'],
   schedule: ['superadmin', 'admin'],
 };
@@ -43,26 +61,23 @@ export const TEAM_SIZE: Record<string, [number, number]> = {
 
 export const CRIT: Record<string, { src: string; list: Array<[string, string, number]> }> = {
   'biodegradable-packaging': {
-    src: 'Rulebook',
+    src: 'Default Evaluation Rubric',
     list: [
-      ['A', 'Biodegradability evidence', 25],
-      ['B', 'Packaging performance', 20],
-      ['C', 'Scalability', 15],
-      ['D', 'Commercial viability', 15],
-      ['E', 'Innovation and Made in India', 10],
-      ['F', 'Regulatory readiness', 10],
-      ['G', 'Team and execution', 5],
+      ['PR', 'Problem Relevance', 20],
+      ['FE', 'Feasibility', 10],
+      ['IN', 'Innovation', 30],
+      ['EB', 'Environmental Benefit', 20],
+      ['IP', 'IP & Originality', 20],
     ],
   },
   'rural-health-ai': {
-    src: 'Proposed — confirm with the jury',
+    src: 'Default Evaluation Rubric',
     list: [
-      ['A', 'Problem relevance and rural impact', 25],
-      ['B', 'Quality of the AI approach', 20],
-      ['C', 'Works offline and in Marathi', 15],
-      ['D', 'Data privacy and ethics', 15],
-      ['E', 'Feasibility and scale', 15],
-      ['F', 'Team and execution', 10],
+      ['PR', 'Problem Relevance', 20],
+      ['FE', 'Feasibility', 10],
+      ['IN', 'Innovation', 30],
+      ['EB', 'Environmental Benefit', 20],
+      ['IP', 'IP & Originality', 20],
     ],
   },
 };
@@ -106,27 +121,32 @@ export function inScope(a: ApplicationRecord, u: AdminUser | null | undefined): 
   return u.hacks.includes('*') || u.hacks.includes(a.hack);
 }
 
-export function critTotal(hk: string, c: Record<string, number> = {}): number {
+function legacyCritTotal(hk: string, c: Record<string, number> = {}): number {
   const crit = CRIT[hk];
   if (!crit) return 0;
   const raw = crit.list.reduce((sum, [k, , w]) => sum + ((Number(c[k]) || 0) / 10) * w, 0);
   return Math.round(raw * 10) / 10;
 }
 
+export function critTotal(
+  hk: string,
+  c: Record<string, number> = {},
+  rubrics?: Record<string, HackathonScoringRubric>
+): number {
+  const rubric = resolveHackathonRubric(hk, rubrics);
+  if (hasRubricMetricKeys(rubric, c)) {
+    return calculateRubricScoreTotal(rubric, c);
+  }
+  return legacyCritTotal(hk, c);
+}
+
 export function computeAppScore(
   hk: string,
-  appScores: Record<string, JuryScoreEntry> = {}
-): { n: number; avg: number | null; spread: number; recs: string[] } {
-  const submitted = Object.entries(appScores).filter(
-    ([, s]) => s.state === 'submitted' && s.coi !== false
-  );
-  const totals = submitted.map(([, s]) => critTotal(hk, s.c));
-  const avg = totals.length
-    ? Math.round((totals.reduce((x, y) => x + y, 0) / totals.length) * 10) / 10
-    : null;
-  const spread =
-    totals.length > 1 ? Math.round((Math.max(...totals) - Math.min(...totals)) * 10) / 10 : 0;
-  return { n: totals.length, avg, spread, recs: submitted.map(([, s]) => s.rec) };
+  appScores: Record<string, JuryScoreEntry> = {},
+  rubrics?: Record<string, HackathonScoringRubric>,
+  users?: AdminUser[]
+): AppScoreSummary {
+  return computeScoreSummaryWithAdminOverride(hk, appScores, rubrics, users, legacyCritTotal);
 }
 
 export function fmtDur(s = 0): string {

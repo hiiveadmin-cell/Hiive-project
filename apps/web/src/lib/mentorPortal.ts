@@ -70,7 +70,7 @@ export function getTeamProgressSummary(app: ApplicationRecord, adm: AdminState):
     adm.sessions[app.ref] || [],
     (adm.meetings || {})[app.ref] || []
   );
-  const sc = computeAppScore(app.hack, adm.scores[app.ref]);
+  const sc = computeAppScore(app.hack, adm.scores[app.ref], adm.scoringRubrics, adm.users);
   const resPublished = adm.results[app.hack]?.status === 'published';
   const statusDisplay = getTeamStatusDisplay(app.status);
 
@@ -80,7 +80,9 @@ export function getTeamProgressSummary(app: ApplicationRecord, adm: AdminState):
     app.status === 'submitted' ? 'Pending' : app.status === 'ineligible' ? 'Ineligible' : 'Eligible';
 
   const juryDone =
-    sc.n >= ADM_REQ_EVAL || ['shortlisted', 'waitlisted', 'notselected'].includes(app.status);
+    sc.adminOverride ||
+    sc.n >= ADM_REQ_EVAL ||
+    ['shortlisted', 'waitlisted', 'notselected'].includes(app.status);
   const juryState: TeamMilestone['state'] = juryDone ? 'done' : 'pending';
   const jurySub = juryDone
     ? 'Complete'

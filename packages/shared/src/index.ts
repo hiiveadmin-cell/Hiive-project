@@ -3,4 +3,8 @@ export * from './rules.js';
 export * from './constants.js';
 export * from './invites.js';
 export * from './mentoring.js';
+export * from './jury.js';
+export * from './scoringMetrics.js';
+export * from './hierarchicalScores.js';
+export * from './adminScoreOverride.js';
 export * from './seed.js';

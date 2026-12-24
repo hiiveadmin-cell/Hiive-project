@@ -2,17 +2,19 @@ import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ADM_REQ_EVAL,
-  CRIT,
   HACKS,
   can,
   computeAppScore,
   hackShort,
   inScope,
+  isEvaluationReadyForShortlist,
+  resolveHackathonRubric,
 } from '@hiive/shared';
 import { useApp } from '../../context/AppContext';
 import { AdminShell } from './AdminShell';
 import { Ic } from '../../components/Icons';
 import { MentorTeamsView } from '../../components/MentorTeamsView';
+import { JuryDashboardView } from '../../components/JuryDashboardView';
 import { ParticipantDashboardView } from '../../components/ParticipantDashboardView';
 import { getPortalBasePrefix } from '../../lib/portalRoutes';
 import { AnimatedBar, AnimatedCounter, PageTransition, StaggerCard, StaggerGrid } from '../../components/MotionPrimitives';
@@ -43,6 +45,14 @@ export function AdminDashboardPage() {
     );
   }
 
+  if (user.role === 'jury') {
+    return (
+      <AdminShell title="Dashboard">
+        <JuryDashboardView />
+      </AdminShell>
+    );
+  }
+
   const portalBase = getPortalBasePrefix(user.role);
 
   const scopedApps = adm.apps.filter((a) => a.hack === LEGRAND_ID && inScope(a, user));
@@ -59,12 +69,18 @@ export function AdminDashboardPage() {
     return sc && sc.state === 'submitted';
   }).length;
 
-  const twoPlusScores = eligApps.filter(
-    (a) => computeAppScore(a.hack, adm.scores[a.ref]).n >= ADM_REQ_EVAL
+  const twoPlusScores = eligApps.filter((a) =>
+    isEvaluationReadyForShortlist(
+      computeAppScore(a.hack, adm.scores[a.ref], adm.scoringRubrics, adm.users),
+      ADM_REQ_EVAL
+    )
   ).length;
   const shortlisted = scopedApps.filter((a) => a.status === 'shortlisted').length;
   const reserveCount = scopedApps.filter((a) => a.status === 'waitlisted').length;
   const pendingMentors = adm.mentors.filter((m) => m.status === 'pending' && m.hacks.includes(LEGRAND_ID)).length;
+  const pendingJury = (adm.juryMembers || []).filter(
+    (j) => j.status === 'pending' && j.hacks.includes(LEGRAND_ID)
+  ).length;
 
   // Duplicate email / lead mobile detection
   const emailCounts = new Map<string, number>();
@@ -88,16 +104,9 @@ export function AdminDashboardPage() {
     );
   });
 
-  // Third reviewer flag (>15 pts spread between submitted jury scores)
   const spreadAlertApps = eligApps.filter((a) => {
-    const appScores = Object.values(adm.scores[a.ref] || {}).filter((s) => s.state === 'submitted');
-    if (appScores.length < 2) return false;
-    const totals = appScores.map((s) =>
-      Object.values(s.c || {}).reduce((acc, v) => acc + Number(v || 0), 0)
-    );
-    const maxS = Math.max(...totals);
-    const minS = Math.min(...totals);
-    return maxS - minS > 15;
+    const sc = computeAppScore(a.hack, adm.scores[a.ref], adm.scoringRubrics, adm.users);
+    return !sc.adminOverride && sc.spread > 15;
   });
 
   // Jury alert check
@@ -198,6 +207,15 @@ export function AdminDashboardPage() {
               </span>
             </div>
           )}
+
+          {can('approveJury', user) && pendingJury > 0 && (
+            <div className="adm-banner warn">
+              <span>
+                <Ic name="target" size={16} /> <strong>{pendingJury} jury applications</strong> waiting for
+                review. <Link to={`${portalBase}/jury`}>Review jury →</Link>
+              </span>
+            </div>
+          )}
         </div>
 
         {/* 5 KPI Cards */}
@@ -256,7 +274,7 @@ export function AdminDashboardPage() {
             const hFull = twoPlusScores;
             const hMentored = hElig.filter((a) => (a.mentors || []).length > 0).length;
             const res = adm.results[h.id];
-            const crit = CRIT[h.id];
+            const rubric = resolveHackathonRubric(h.id, adm.scoringRubrics);
 
             return (
               <div key={h.id} className="adm-panel">
@@ -270,7 +288,7 @@ export function AdminDashboardPage() {
                 <div className="adm-hmeta">
                   <div><span>REGISTERED</span><strong>{hApps.length}</strong></div>
                   <div><span>ELIGIBLE</span><strong>{hElig.length}</strong></div>
-                  <div><span>CRITERIA</span><strong>{crit.list.length} · {crit.src}</strong></div>
+                  <div><span>CRITERIA</span><strong>{rubric.categories.length} · {rubric.totalMaxScore} pts</strong></div>
                 </div>
 
                 <div className="adm-bars">

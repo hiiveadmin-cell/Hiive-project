@@ -1,10 +1,10 @@
 import { apiFetch, hasApiBackend } from './api';
 
-export type StorageBucket = 'submissions' | 'mentor';
+export type StorageBucket = 'submissions' | 'mentor' | 'jury';
 
 export interface UploadTraceContext {
   bucket?: StorageBucket;
-  entityType?: 'application' | 'mentor';
+  entityType?: 'application' | 'mentor' | 'jury';
   entityRef?: string;
   ownerId?: string;
   ownerEmail?: string;
@@ -35,23 +35,30 @@ export function buildTraceableStoragePath(
   context: UploadTraceContext = {}
 ): { bucket: StorageBucket; path: string } {
   const bucket: StorageBucket =
-    context.bucket || (context.entityType === 'mentor' ? 'mentor' : 'submissions');
+    context.bucket ||
+    (context.entityType === 'mentor'
+      ? 'mentor'
+      : context.entityType === 'jury'
+        ? 'jury'
+        : 'submissions');
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_') || 'upload.bin';
   const uniqueStamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const fieldSlug = slugifyTrace(context.field || '');
 
-  if (bucket === 'mentor') {
+  if (bucket === 'mentor' || bucket === 'jury') {
     const refSlug = slugifyTrace(context.entityRef || '');
     const idSlug = slugifyTrace(context.ownerId || '');
     const nameSlug = slugifyTrace(
       context.ownerEmail ? context.ownerEmail.split('@')[0] : context.ownerLabel || ''
     );
     const ownerParts = Array.from(new Set([refSlug, idSlug, nameSlug].filter(Boolean)));
-    const ownerKey = ownerParts.join('_') || 'unassigned-mentor';
+    const ownerKey =
+      ownerParts.join('_') || (bucket === 'jury' ? 'unassigned-jury' : 'unassigned-mentor');
     const prefix = fieldSlug ? `${fieldSlug}-` : '';
+    const folderPrefix = bucket === 'jury' ? 'jury' : 'mentors';
     return {
       bucket,
-      path: `mentors/${ownerKey}/${folder}/${prefix}${uniqueStamp}-${safeName}`,
+      path: `${folderPrefix}/${ownerKey}/${folder}/${prefix}${uniqueStamp}-${safeName}`,
     };
   }
 

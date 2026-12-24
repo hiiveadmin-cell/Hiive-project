@@ -6,6 +6,7 @@ import {
   can,
   computeAppScore,
   hackEn,
+  isEvaluationReadyForShortlist,
 } from '@hiive/shared';
 import { useApp } from '../../context/AppContext';
 import { AdminShell } from './AdminShell';
@@ -28,13 +29,19 @@ export function ResultsPage() {
 
   const ranked = eligApps
     .map((a) => {
-      const sc = computeAppScore(hk, adm.scores[a.ref]);
+      const sc = computeAppScore(hk, adm.scores[a.ref], adm.scoringRubrics, adm.users);
       return { app: a, ...sc };
     })
-    .filter((x) => x.n >= ADM_REQ_EVAL && x.avg !== null)
+    .filter((x) => isEvaluationReadyForShortlist(x, ADM_REQ_EVAL))
     .sort((a, b) => (b.avg || 0) - (a.avg || 0));
 
-  const underEvaluated = eligApps.filter((a) => computeAppScore(hk, adm.scores[a.ref]).n < ADM_REQ_EVAL);
+  const underEvaluated = eligApps.filter(
+    (a) =>
+      !isEvaluationReadyForShortlist(
+        computeAppScore(hk, adm.scores[a.ref], adm.scoringRubrics, adm.users),
+        ADM_REQ_EVAL
+      )
+  );
   const currentRes = adm.results[hk];
 
   const generateDraft = () => {
@@ -177,7 +184,20 @@ export function ResultsPage() {
                   <tr key={r.app.ref}>
                     <td>{i + 1}</td>
                     <td><strong>{r.app.team}</strong><div className="muted" style={{ fontSize: 12 }}>{r.app.ref}</div></td>
-                    <td>{r.n}</td>
+                    <td>
+                      {r.adminOverride ? (
+                        <>
+                          <span className="pill win">Admin final</span>
+                          {r.juryCount > 0 && (
+                            <div className="muted" style={{ fontSize: 11.5, marginTop: 4 }}>
+                              {r.juryCount} jury listed
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        r.n
+                      )}
+                    </td>
                     <td>{r.spread >= 20 ? <span className="pill soon">{r.spread}</span> : r.spread}</td>
                     <td><strong>{r.avg}</strong></td>
                   </tr>

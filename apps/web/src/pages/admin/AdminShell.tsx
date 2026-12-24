@@ -8,6 +8,7 @@ import { PortalSidebar } from '../../components/PortalSidebar';
 import { UnauthorizedPathPage } from '../public/UnauthorizedPathPage';
 import {
   getPortalSidebar,
+  isJuryAccountVerified,
   isMentorAccountVerified,
   isRouteAllowedForPortal,
 } from '../../lib/portalSidebars';
@@ -29,11 +30,12 @@ export function AdminShell({
   }
 
   const isMentorVerified = isMentorAccountVerified(user, adm.mentors);
-  if (!isRouteAllowedForPortal(loc.pathname, user, isMentorVerified)) {
+  const isJuryVerified = isJuryAccountVerified(user, adm.juryMembers || []);
+  if (!isRouteAllowedForPortal(loc.pathname, user, isMentorVerified, isJuryVerified)) {
     return <UnauthorizedPathPage requestedPath={loc.pathname} />;
   }
 
-  const sidebarConfig = getPortalSidebar(user, isMentorVerified);
+  const sidebarConfig = getPortalSidebar(user, isMentorVerified, isJuryVerified);
 
   const initials = user.name
     .split(/\s+/)
@@ -44,7 +46,6 @@ export function AdminShell({
     .toUpperCase();
 
   const scopeLabel = user.hacks.includes('*') ? 'All hackathons' : user.hacks.map(hackShort).join(', ');
-  const isAdmin = user.role === 'admin' || user.role === 'superadmin';
 
   return (
     <div className="adm-shell">

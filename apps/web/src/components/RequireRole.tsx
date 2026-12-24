@@ -8,7 +8,7 @@ import {
   getDefaultPortalRoute,
   isRouteAllowedForPortal,
 } from '../lib/portalRoutes';
-import { isMentorAccountVerified } from '../lib/portalSidebars';
+import { isJuryAccountVerified, isMentorAccountVerified } from '../lib/portalSidebars';
 import { UnauthorizedPathPage } from '../pages/public/UnauthorizedPathPage';
 
 export const homeFor = (role: UserRole): string => getDashboardPathForRole(role);
@@ -28,8 +28,12 @@ export function RequireRole({
   }
 
   const isMentorVerified = isMentorAccountVerified(user, adm.mentors);
+  const isJuryVerified = isJuryAccountVerified(user, adm.juryMembers || []);
 
-  if (!allow.includes(user.role) || !isRouteAllowedForPortal(loc.pathname, user, isMentorVerified)) {
+  if (
+    !allow.includes(user.role) ||
+    !isRouteAllowedForPortal(loc.pathname, user, isMentorVerified, isJuryVerified)
+  ) {
     return <UnauthorizedPathPage requestedPath={loc.pathname} />;
   }
 
@@ -42,5 +46,6 @@ export function RoleHome() {
     return <Navigate to={LOGIN_PATH} replace />;
   }
   const isMentorVerified = isMentorAccountVerified(user, adm.mentors);
-  return <Navigate to={getDefaultPortalRoute(user, isMentorVerified)} replace />;
+  const isJuryVerified = isJuryAccountVerified(user, adm.juryMembers || []);
+  return <Navigate to={getDefaultPortalRoute(user, isMentorVerified, isJuryVerified)} replace />;
 }

@@ -1,4 +1,11 @@
-import { can, type AdminUser, type MentorRecord, type UserRole } from '@hiive/shared';
+import {
+  can,
+  isJuryAccountVerified,
+  type AdminUser,
+  type JuryMemberRecord,
+  type MentorRecord,
+  type UserRole,
+} from '@hiive/shared';
 
 export function getPortalBasePrefix(role: UserRole): string {
   if (role === 'participant') return '/participant';
@@ -14,10 +21,14 @@ export function getDashboardPathForRole(role: UserRole): string {
 
 export function getDefaultPortalRoute(
   user: AdminUser,
-  isMentorVerified: boolean
+  isMentorVerified: boolean,
+  isJuryVerified = true
 ): string {
   if (user.role === 'mentor' && !isMentorVerified) {
     return '/mentor/personal-details';
+  }
+  if (user.role === 'jury' && !isJuryVerified) {
+    return '/jury/personal-details';
   }
   return getDashboardPathForRole(user.role);
 }
@@ -25,7 +36,8 @@ export function getDefaultPortalRoute(
 export function isRouteAllowedForPortal(
   pathname: string,
   user: AdminUser,
-  isMentorVerified: boolean
+  isMentorVerified: boolean,
+  isJuryVerified = true
 ): boolean {
   if (user.role === 'participant') {
     return (
@@ -49,12 +61,18 @@ export function isRouteAllowedForPortal(
   }
 
   if (user.role === 'jury') {
+    if (!isJuryVerified) {
+      return pathname === '/jury/personal-details';
+    }
     return (
       pathname === '/jury/dashboard' ||
+      pathname === '/jury/teams' ||
+      pathname.startsWith('/jury/teams/') ||
       pathname === '/jury/applications' ||
       pathname.startsWith('/jury/applications/') ||
       pathname === '/jury/schedule' ||
-      pathname === '/jury/results'
+      pathname === '/jury/results' ||
+      pathname === '/jury/personal-details'
     );
   }
 
@@ -76,8 +94,12 @@ export function isRouteAllowedForPortal(
       pathname.startsWith('/admin/applications/') ||
       pathname === '/admin/mentors' ||
       pathname.startsWith('/admin/mentors/') ||
+      pathname === '/admin/jury' ||
+      pathname.startsWith('/admin/jury/') ||
+      pathname === '/admin/scoring-metrics' ||
       pathname === '/admin/schedule' ||
       pathname === '/admin/results' ||
+      pathname === '/admin/partners' ||
       pathname === '/admin/audit'
     );
   }
@@ -88,7 +110,8 @@ export function isRouteAllowedForPortal(
 export function resolvePostAuthPath(
   user: AdminUser,
   safeNext: string | null,
-  mentors: MentorRecord[]
+  mentors: MentorRecord[],
+  juryMembers: JuryMemberRecord[] = []
 ): string {
   const cleanEmail = user.email.trim().toLowerCase();
   const isMentorVerified =
@@ -98,6 +121,7 @@ export function resolvePostAuthPath(
         (user.mentorId && m.id === user.mentorId) ||
         m.email.trim().toLowerCase() === cleanEmail
     )?.status === 'approved';
+  const isJuryVerified = isJuryAccountVerified(user, juryMembers);
 
   if (safeNext) {
     const [nextPathname] = safeNext.split('?');
@@ -108,10 +132,13 @@ export function resolvePostAuthPath(
       nextPathname.startsWith('/jury') ||
       nextPathname.startsWith('/partner');
 
-    if (!isPortalNamespace || isRouteAllowedForPortal(nextPathname, user, isMentorVerified)) {
+    if (
+      !isPortalNamespace ||
+      isRouteAllowedForPortal(nextPathname, user, isMentorVerified, isJuryVerified)
+    ) {
       return safeNext;
     }
   }
 
-  return getDefaultPortalRoute(user, isMentorVerified);
+  return getDefaultPortalRoute(user, isMentorVerified, isJuryVerified);
 }

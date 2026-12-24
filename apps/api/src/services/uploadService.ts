@@ -1,11 +1,11 @@
 import { getSupabaseAdmin } from '../config/supabase.js';
 import { dataStore } from './dataStore.js';
 
-export type StorageBucket = 'submissions' | 'mentor';
+export type StorageBucket = 'submissions' | 'mentor' | 'jury';
 export type UploadLogStatus = 'signed_url_issued' | 'uploaded' | 'failed' | 'viewed';
 
 export interface UploadTracePayload {
-  entityType?: 'application' | 'mentor';
+  entityType?: 'application' | 'mentor' | 'jury';
   entityRef?: string;
   ownerId?: string;
   ownerEmail?: string;
@@ -26,14 +26,14 @@ export interface UploadLogEntry {
   fileName: string;
   sizeMb: number;
   mimeType: string;
-  entityType: 'application' | 'mentor';
+  entityType: 'application' | 'mentor' | 'jury';
   entityRef: string;
   fieldName: string;
   status: UploadLogStatus;
   errorMessage?: string;
 }
 
-const ALLOWED_BUCKETS = new Set<StorageBucket>(['submissions', 'mentor']);
+const ALLOWED_BUCKETS = new Set<StorageBucket>(['submissions', 'mentor', 'jury']);
 const ensuredBuckets = new Set<StorageBucket>();
 const uploadLogs: UploadLogEntry[] = [];
 
@@ -54,12 +54,17 @@ export function resolveBucketAndPath(
     bucket = requestedBucket as StorageBucket;
   } else if (path.startsWith('mentors/')) {
     bucket = 'mentor';
+  } else if (path.startsWith('jury/')) {
+    bucket = 'jury';
   } else {
     bucket = 'submissions';
   }
 
   if (bucket === 'mentor' && !path.startsWith('mentors/')) {
     return { ok: false, error: 'Mentor files must use a mentors/{owner}/... path' };
+  }
+  if (bucket === 'jury' && !path.startsWith('jury/')) {
+    return { ok: false, error: 'Jury files must use a jury/{owner}/... path' };
   }
   if (bucket === 'submissions' && !path.startsWith('applications/')) {
     return { ok: false, error: 'Submission files must use an applications/{owner}/... path' };
@@ -99,8 +104,9 @@ export async function recordUploadLog(params: {
 }): Promise<UploadLogEntry> {
   const fileName =
     params.trace?.fileName || params.storagePath.split('/').pop() || params.storagePath;
-  const entityType: 'application' | 'mentor' =
-    params.trace?.entityType || (params.bucket === 'mentor' ? 'mentor' : 'application');
+  const entityType: 'application' | 'mentor' | 'jury' =
+    params.trace?.entityType ||
+    (params.bucket === 'mentor' ? 'mentor' : params.bucket === 'jury' ? 'jury' : 'application');
   const entityRef = String(params.trace?.entityRef || params.trace?.ownerId || '').trim();
   const fieldName = String(params.trace?.fieldName || '').trim();
   const actorEmail = String(params.actorEmail || params.trace?.ownerEmail || '').trim();
@@ -188,12 +194,12 @@ export async function getUploadLogs(): Promise<UploadLogEntry[]> {
           at: String(row.created_at || ''),
           actorId: String(row.actor_id || 'public'),
           actorEmail: String(row.actor_email || ''),
-          bucket: (row.bucket === 'mentor' ? 'mentor' : 'submissions') as StorageBucket,
+          bucket: (row.bucket === 'mentor' ? 'mentor' : row.bucket === 'jury' ? 'jury' : 'submissions') as StorageBucket,
           storagePath: String(row.storage_path || ''),
           fileName: String(row.file_name || ''),
           sizeMb: Number(row.size_mb || 0),
           mimeType: String(row.mime_type || ''),
-          entityType: row.entity_type === 'mentor' ? 'mentor' : 'application',
+          entityType: row.entity_type === 'mentor' ? 'mentor' : row.entity_type === 'jury' ? 'jury' : 'application',
           entityRef: String(row.entity_ref || ''),
           fieldName: String(row.field_name || ''),
           status: (row.status as UploadLogStatus) || 'uploaded',

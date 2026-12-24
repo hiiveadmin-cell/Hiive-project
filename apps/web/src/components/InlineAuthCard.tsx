@@ -4,6 +4,7 @@ import type { AdminUser, UserRole } from '@hiive/shared';
 import { useApp } from '../context/AppContext';
 import { Ic } from './Icons';
 import { apiFetch, hasApiBackend, setApiToken } from '../lib/api';
+import { SIGNUP_PATH } from '../lib/authPaths';
 import { supabase } from '../lib/supabase';
 
 interface InlineAuthCardProps {
@@ -143,7 +144,7 @@ export function InlineAuthCard({ roleHint, nextPath }: InlineAuthCardProps) {
     }
   };
 
-  const signupHref = `/admin/signup?role=${roleHint}&next=${encodeURIComponent(nextPath)}`;
+  const signupHref = `${SIGNUP_PATH}?role=${roleHint}&next=${encodeURIComponent(nextPath)}`;
 
   return (
     <div>

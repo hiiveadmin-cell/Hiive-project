@@ -5,7 +5,7 @@ import { HiiveMark, Ic } from '../../components/Icons';
 import { PageTransition } from '../../components/MotionPrimitives';
 import { LOGIN_PATH } from '../../lib/authPaths';
 import { getDefaultPortalRoute } from '../../lib/portalRoutes';
-import { isMentorAccountVerified } from '../../lib/portalSidebars';
+import { isJuryAccountVerified, isMentorAccountVerified } from '../../lib/portalSidebars';
 import '../../styles/unauthorizedPage.css';
 
 interface UnauthorizedPathPageProps {
@@ -18,7 +18,11 @@ export function UnauthorizedPathPage({ requestedPath }: UnauthorizedPathPageProp
   const pathLabel = requestedPath || loc.pathname;
   const loginNext = encodeURIComponent(`${loc.pathname}${loc.search}`);
   const isMentorVerified = isMentorAccountVerified(user, adm.mentors);
-  const dashboardPath = user ? getDefaultPortalRoute(user, isMentorVerified) : LOGIN_PATH;
+  const isJuryVerified = isJuryAccountVerified(user, adm.juryMembers || []);
+  const loginBase = loc.pathname.startsWith('/jury') ? '/jury/login' : LOGIN_PATH;
+  const dashboardPath = user
+    ? getDefaultPortalRoute(user, isMentorVerified, isJuryVerified)
+    : loginBase;
 
   return (
     <PageTransition keyId="unauthorized-path">
@@ -44,6 +48,11 @@ export function UnauthorizedPathPage({ requestedPath }: UnauthorizedPathPageProp
                   Signed in as <strong>{user.name}</strong> ({ROLES[user.role]}). You cannot access{' '}
                   this route until your mentor profile is verified.
                 </>
+              ) : user.role === 'jury' && !isJuryVerified ? (
+                <>
+                  Signed in as <strong>{user.name}</strong> ({ROLES[user.role]}). You cannot access{' '}
+                  this route until your jury application is verified.
+                </>
               ) : (
                 <>
                   Signed in as <strong>{user.name}</strong> ({ROLES[user.role]}). Your account is
@@ -68,7 +77,7 @@ export function UnauthorizedPathPage({ requestedPath }: UnauthorizedPathPageProp
                 <Ic name="home" size={16} /> Go to Dashboard
               </Link>
             ) : (
-              <Link to={`${LOGIN_PATH}?next=${loginNext}`} className="btn btn-p">
+              <Link to={`${loginBase}?next=${loginNext}`} className="btn btn-p">
                 <Ic name="shield" size={16} /> Login
               </Link>
             )}

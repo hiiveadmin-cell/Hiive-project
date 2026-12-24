@@ -13,19 +13,20 @@ import { homeFor } from '../../components/RequireRole';
 const SIGNUP_ROLES: Array<{ value: UserRole; label: string }> = [
   { value: 'participant', label: 'Team Member' },
   { value: 'mentor', label: 'Mentor' },
+  { value: 'jury', label: 'Jury Member' },
 ];
 
-export function AdminSignupPage() {
+export function AdminSignupPage({ defaultRole }: { defaultRole?: UserRole }) {
   const { adm, signInDemo, updateAdm } = useApp();
   const nav = useNavigate();
   const [sp] = useSearchParams();
-  const rawRole = sp.get('role') as UserRole | null;
+  const rawRole = (sp.get('role') as UserRole | null) || defaultRole || null;
   const initialRole: UserRole =
     rawRole && SIGNUP_ROLES.some((r) => r.value === rawRole) ? rawRole : 'participant';
   const rawNext = sp.get('next');
   const safeNext = rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : null;
   const postSignupPath = (targetUser: AdminUser) =>
-    resolvePostAuthPath(targetUser, safeNext, adm.mentors);
+    resolvePostAuthPath(targetUser, safeNext, adm.mentors, adm.juryMembers || []);
 
   const [step, setStep] = useState<'form' | 'otp'>('form');
   const [role, setRole] = useState<UserRole>(initialRole);
@@ -321,7 +322,17 @@ export function AdminSignupPage() {
             <div className="demo-hd">
               <span>
                 Already have an account?{' '}
-                <Link to={safeNext ? `${LOGIN_PATH}?next=${encodeURIComponent(safeNext)}` : LOGIN_PATH}>
+                <Link
+                  to={
+                    role === 'jury'
+                      ? safeNext
+                        ? `/jury/login?next=${encodeURIComponent(safeNext)}`
+                        : '/jury/login'
+                      : safeNext
+                        ? `${LOGIN_PATH}?next=${encodeURIComponent(safeNext)}`
+                        : LOGIN_PATH
+                  }
+                >
                   <strong>Sign in</strong>
                 </Link>
               </span>

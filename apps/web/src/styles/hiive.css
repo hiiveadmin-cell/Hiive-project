@@ -1649,7 +1649,7 @@ a.card:hover,
   margin-left: 2px
 }
 
-input,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
 select,
 textarea {
   font: inherit;

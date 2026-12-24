@@ -1,4 +1,4 @@
-import { can, type AdminUser, type MentorRecord, type UserRole } from '@hiive/shared';
+import { can, isJuryAccountVerified, type AdminUser, type MentorRecord, type UserRole } from '@hiive/shared';
 import { getSidebarConsoleLabel } from './portalLabels';
 import {
   getDashboardPathForRole,
@@ -7,7 +7,7 @@ import {
   isRouteAllowedForPortal,
 } from './portalRoutes';
 
-export { getDefaultPortalRoute, isRouteAllowedForPortal };
+export { getDefaultPortalRoute, isJuryAccountVerified, isRouteAllowedForPortal };
 
 export interface PortalNavItem {
   to: string;
@@ -52,7 +52,8 @@ export function isMentorAccountVerified(
 
 export function getPortalSidebar(
   user: AdminUser,
-  isMentorVerified: boolean
+  isMentorVerified: boolean,
+  isJuryVerified = true
 ): PortalSidebarConfig {
   const portalLabel = PORTAL_TITLES[user.role] || getSidebarConsoleLabel(user.role);
   const base = getPortalBasePrefix(user.role);
@@ -86,11 +87,15 @@ export function getPortalSidebar(
     return {
       portalLabel,
       items: [
-        { to: dashboardTo, label: 'Dashboard', icon: 'chart' },
-        { to: `${base}/applications`, label: 'Applications', icon: 'file' },
-        { to: `${base}/schedule`, label: 'Evaluation schedule', icon: 'calendar' },
-        { to: `${base}/results`, label: 'Shortlist & results', icon: 'trophy' },
+        { to: dashboardTo, label: 'Dashboard', icon: 'chart', disabled: !isJuryVerified },
+        { to: `${base}/teams`, label: 'Teams', icon: 'file', disabled: !isJuryVerified },
+        { to: `${base}/schedule`, label: 'Evaluation schedule', icon: 'calendar', disabled: !isJuryVerified },
+        { to: `${base}/results`, label: 'Shortlist & results', icon: 'trophy', disabled: !isJuryVerified },
+        { to: `${base}/personal-details`, label: 'Personal Details', icon: 'users', disabled: false },
       ],
+      lockHint: !isJuryVerified
+        ? 'Complete and verify Personal Details to unlock Jury Dashboard and evaluation tools.'
+        : undefined,
     };
   }
 
@@ -99,8 +104,11 @@ export function getPortalSidebar(
       { to: dashboardTo, label: 'Dashboard', icon: 'chart' },
       { to: `${base}/applications`, label: 'Applications', icon: 'file' },
       { to: `${base}/mentors`, label: 'Mentors', icon: 'bulb' },
+      { to: `${base}/jury`, label: 'Jury Members', icon: 'target' },
+      { to: `${base}/scoring-metrics`, label: 'Evaluation metrics', icon: 'chart' },
       { to: `${base}/schedule`, label: 'Evaluation schedule', icon: 'calendar' },
       { to: `${base}/results`, label: 'Shortlist & results', icon: 'trophy' },
+      { to: `${base}/partners`, label: 'Partners', icon: 'building' },
     ];
     if (can('team', user)) {
       items.push({ to: `${base}/team`, label: 'Team & access', icon: 'users' });

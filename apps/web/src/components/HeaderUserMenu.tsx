@@ -91,7 +91,7 @@ export function HeaderUserMenu({ onAction }: { onAction?: () => void }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const loc = useLocation();
-  const authInfo = resolveHeaderUserAuth(user, adm.mentors);
+  const authInfo = resolveHeaderUserAuth(user, adm.mentors, adm.juryMembers || []);
 
   useEffect(() => {
     setOpen(false);

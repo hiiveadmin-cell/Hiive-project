@@ -3,16 +3,21 @@ import {
   ADM_REQ_EVAL,
   addTeamMemberToApplication,
   applyInviteResponse,
+  buildHierarchicalCategoryScores,
   can,
   computeAppScore,
   critTotal,
   EVAL_ST,
   hackShort,
   inScope,
+  isEvaluationReadyForShortlist,
   isRegistrationComplete,
   isTeamLeadUser,
   removeTeamMemberFromApplication,
+  resolveHackathonRubric,
   ROLES,
+  sanitizeCategoryJustifications,
+  validateMetricScoresInput,
   type AdminUser,
   type AppStatus,
   type InviteDecision,
@@ -45,6 +50,14 @@ import {
   syncMeetingsAndChatsFromSupabase,
 } from '../services/mentorMeetingStore.js';
 import { mentorMeetingsRouter } from './mentorMeetings.js';
+import { juryRouter } from './jury.js';
+import { scoringMetricsRouter } from './scoringMetrics.js';
+import { resolveVisibleJuryForUser, syncJuryFromSupabase } from '../services/juryStore.js';
+import {
+  persistJuryScoreInSupabase,
+  syncScoresFromSupabase,
+  syncScoringMetricsFromSupabase,
+} from '../services/scoringMetricsStore.js';
 import {
   getUploadLogs,
   recordUploadLog,
@@ -57,6 +70,8 @@ import { getSupabaseAdmin } from '../config/supabase.js';
 export const adminRouter = Router();
 adminRouter.use(requireAuth);
 adminRouter.use(mentorMeetingsRouter);
+adminRouter.use(juryRouter);
+adminRouter.use(scoringMetricsRouter);
 
 const param = (v: string | string[] | undefined): string => (Array.isArray(v) ? v[0] || '' : v || '');
 
@@ -66,6 +81,9 @@ adminRouter.get('/state', async (req, res) => {
   const u = req.user!;
   const state = dataStore.getState();
   await syncMentorsFromSupabase(state);
+  await syncJuryFromSupabase(state);
+  await syncScoringMetricsFromSupabase(state);
+  await syncScoresFromSupabase(state);
   await syncSessionsFromSupabase(state);
   await syncMeetingsAndChatsFromSupabase(state);
   const showPii = can('pii', u);
@@ -106,6 +124,8 @@ adminRouter.get('/state', async (req, res) => {
     apps: scopedApps,
     scores: scopedScores,
     mentors: resolveVisibleMentorsForUser(u, scopedApps, state.mentors),
+    juryMembers: resolveVisibleJuryForUser(u, state.juryMembers || []),
+    scoringRubrics: state.scoringRubrics || {},
     sessions: filterRecordsForApps(state.sessions, scopedApps),
     meetings: filterRecordsForApps(state.meetings || {}, scopedApps),
     mentorChats: filterRecordsForApps(state.mentorChats || {}, scopedApps),
@@ -147,7 +167,17 @@ adminRouter.get('/files/signed-url', async (req, res) => {
         m.idf === path
     );
 
-  if (path.includes('/ids/') && !can('pii', req.user!) && !isOwnMentorIdDoc) {
+  const isOwnJuryIdDoc =
+    req.user!.role === 'jury' &&
+    bucket === 'jury' &&
+    (state.juryMembers || []).some(
+      (j) =>
+        ((req.user!.juryId && j.id === req.user!.juryId) ||
+          j.email.toLowerCase() === req.user!.email.toLowerCase()) &&
+        j.idf === path
+    );
+
+  if (path.includes('/ids/') && !can('pii', req.user!) && !isOwnMentorIdDoc && !isOwnJuryIdDoc) {
     res.status(403).json({ error: 'Missing permission to access identity documents' });
     return;
   }
@@ -438,9 +468,10 @@ adminRouter.post('/apps/bulk-screen', requirePermission('screen'), async (req, r
   res.json({ updatedCount: updated.length, refs: updated, skippedIncomplete });
 });
 
-// Jury scoring (draft, submit, recuse)
-adminRouter.post('/apps/:ref/score', requirePermission('score'), (req, res) => {
+adminRouter.post('/apps/:ref/score', requirePermission('score'), async (req, res) => {
+  await dataStore.syncApplicationsFromSupabase();
   const state = dataStore.getState();
+  await syncScoringMetricsFromSupabase(state);
   const app = state.apps.find((a) => a.ref === req.params.ref);
   if (!app || !inScope(app, req.user)) {
     res.status(404).json({ error: 'Application not found or out of scope' });
@@ -451,48 +482,111 @@ adminRouter.post('/apps/:ref/score', requirePermission('score'), (req, res) => {
     return;
   }
 
-  const { action, c = {}, comment = '', rec = '', coi = true } = req.body;
+  const {
+    action,
+    c = {},
+    comment = '',
+    rec = '',
+    coi = true,
+    categoryJustifications = {},
+    recReason = '',
+    juryNotes = '',
+  } = req.body as Record<string, unknown>;
   state.scores[app.ref] = state.scores[app.ref] || {};
+  const rubric = resolveHackathonRubric(app.hack, state.scoringRubrics);
 
   if (action === 'recuse') {
-    state.scores[app.ref][req.user!.id] = {
+    const recusedEntry = {
       c: {},
-      comment: '',
+      comment: String(comment || '').trim() || 'Conflict of interest declared',
       rec: '',
       coi: false,
-      state: 'recused',
+      state: 'recused' as const,
       at: new Date().toISOString(),
-      note: 'Declared by the jury member.',
+      evaluatorRole: req.user!.role,
+      note: String(comment || '').trim() || 'Declared by the jury member.',
     };
+    state.scores[app.ref][req.user!.id] = recusedEntry;
+    try {
+      await persistJuryScoreInSupabase(
+        app.ref,
+        req.user!,
+        recusedEntry,
+        0,
+        app.hack,
+        rubric.totalMaxScore
+      );
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to save recusal' });
+      return;
+    }
     dataStore.logAudit(req.user!.id, 'Declared conflict of interest', app.ref);
-    res.json({ score: state.scores[app.ref][req.user!.id] });
+    res.json({ score: recusedEntry });
     return;
   }
 
+  const validated = validateMetricScoresInput(rubric, c as Record<string, number>);
+  if (!validated.ok) {
+    res.status(400).json({ error: validated.error });
+    return;
+  }
+
+  const cleanJustifications = sanitizeCategoryJustifications(
+    rubric,
+    categoryJustifications as Record<string, unknown>
+  );
+  const hierarchicalScores = buildHierarchicalCategoryScores(
+    rubric,
+    validated.sanitized,
+    cleanJustifications
+  );
+
   const entryState = action === 'submit' ? 'submitted' : 'draft';
-  state.scores[app.ref][req.user!.id] = {
-    c,
+  const nowIso = new Date().toISOString();
+  const entry = {
+    c: validated.sanitized,
     comment: String(comment).trim(),
     rec: String(rec),
     coi: Boolean(coi),
-    state: entryState,
-    at: new Date().toISOString(),
+    state: entryState as 'submitted' | 'draft',
+    at: nowIso,
+    evaluatorRole: req.user!.role,
+    categoryJustifications: cleanJustifications,
+    hierarchicalScores,
+    recReason: String(recReason || '').trim(),
+    juryNotes: String(juryNotes || '').trim(),
+    ...(entryState === 'submitted' ? { submittedAt: nowIso } : {}),
   };
+  const total = critTotal(app.hack, entry.c, state.scoringRubrics);
 
-  const total = critTotal(app.hack, c);
+  try {
+    await persistJuryScoreInSupabase(
+      app.ref,
+      req.user!,
+      entry,
+      total,
+      app.hack,
+      rubric.totalMaxScore
+    );
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to save score' });
+    return;
+  }
+
+  state.scores[app.ref][req.user!.id] = entry;
   dataStore.logAudit(
     req.user!.id,
     entryState === 'submitted' ? 'Submitted score' : 'Saved draft score',
     entryState === 'submitted' ? `${app.ref} · ${total.toFixed(1)}/100` : app.ref
   );
-  res.json({ score: state.scores[app.ref][req.user!.id], weightedTotal: total });
+  res.json({ score: entry, weightedTotal: total });
 });
 
-// Reopen a jury evaluation (Admin/Superadmin)
-adminRouter.post('/apps/:ref/reopen/:uid', requirePermission('viewAll'), (req, res) => {
+adminRouter.post('/apps/:ref/reopen/:uid', requirePermission('viewAll'), async (req, res) => {
   const ref = param(req.params.ref);
   const uid = param(req.params.uid);
   const state = dataStore.getState();
+  await syncScoresFromSupabase(state);
   const scores = state.scores[ref];
   const entry = scores?.[uid];
   if (!entry) {
@@ -503,6 +597,20 @@ adminRouter.post('/apps/:ref/reopen/:uid', requirePermission('viewAll'), (req, r
     delete scores[uid];
   } else {
     entry.state = 'draft';
+    const targetUser = state.users.find((x) => x.id === uid);
+    const targetApp = state.apps.find((a) => a.ref === ref);
+    const targetHack = targetApp?.hack || 'biodegradable-packaging';
+    const targetRubric = resolveHackathonRubric(targetHack, state.scoringRubrics);
+    if (targetUser) {
+      await persistJuryScoreInSupabase(
+        ref,
+        targetUser,
+        entry,
+        critTotal(targetHack, entry.c, state.scoringRubrics),
+        targetHack,
+        targetRubric.totalMaxScore
+      );
+    }
   }
   const targetUser = state.users.find((x) => x.id === uid);
   dataStore.logAudit(req.user!.id, 'Reopened evaluation', `${ref} · ${targetUser?.name || uid}`);
@@ -769,7 +877,10 @@ adminRouter.post('/results/:hk/generate', requirePermission('shortlist'), (req, 
   const { cfg, selectedRefs, recog } = req.body;
   const rank = state.apps
     .filter((a) => a.hack === hk && EVAL_ST.includes(a.status as (typeof EVAL_ST)[number]))
-    .map((a) => ({ a, s: computeAppScore(a.hack, state.scores[a.ref]) }))
+    .map((a) => ({
+      a,
+      s: computeAppScore(a.hack, state.scores[a.ref], state.scoringRubrics, state.users),
+    }))
     .sort((x, y) => (y.s.avg ?? -1) - (x.s.avg ?? -1) || y.s.n - x.s.n || x.a.submitted.localeCompare(y.a.submitted));
 
   const selSet = new Set<string>(selectedRefs || []);
@@ -785,7 +896,7 @@ adminRouter.post('/results/:hk/generate', requirePermission('shortlist'), (req, 
     recog: cfg.type === 'final' ? recog?.[x.a.ref] || '' : 'Shortlisted for the next round',
   });
   const wait = rank
-    .filter((x) => !selSet.has(x.a.ref) && x.s.n >= minEval)
+    .filter((x) => !selSet.has(x.a.ref) && isEvaluationReadyForShortlist(x.s, minEval))
     .slice(0, Number(cfg?.wait ?? 0))
     .map(row);
 

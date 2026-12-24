@@ -27,7 +27,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
     return '';
   };
 
-  const authInfo = resolveHeaderUserAuth(user, adm.mentors);
+  const authInfo = resolveHeaderUserAuth(user, adm.mentors, adm.juryMembers || []);
 
   const handleLogout = () => {
     performHeaderLogout(signOut, () => setDrawerOpen(false));
