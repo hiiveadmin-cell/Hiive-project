@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { ADM_PASS, ROLES, type AdminUser, type UserRole } from '@hiive/shared';
+import { ADM_PASS, ROLES, type AdminUser, type PartnerSignupCategory, type UserRole } from '@hiive/shared';
 import { authLimiter } from '../middleware/rateLimit.js';
 import { clearSession, requireAuth, signAuthToken } from '../middleware/auth.js';
 import { dataStore } from '../services/dataStore.js';
@@ -17,6 +17,7 @@ const pendingOtps = new Map<
     purpose: 'signup';
     name?: string;
     role?: UserRole;
+    partnerCategory?: PartnerSignupCategory;
     email: string;
     password?: string;
     otp: string;
@@ -43,7 +44,7 @@ async function findOrHydrateUser(identifier: string, password: string): Promise<
   if (!user && sb) {
     const { data: prof } = await sb
       .from('profiles')
-      .select('legacy_id, full_name, email, role, hackathon_scope, active')
+      .select('legacy_id, full_name, email, role, partner_category, hackathon_scope, active')
       .or(`email.eq.${clean},legacy_id.eq.${clean}`)
       .maybeSingle();
 
@@ -53,6 +54,7 @@ async function findOrHydrateUser(identifier: string, password: string): Promise<
         name: prof.full_name,
         email: prof.email,
         role: prof.role as UserRole,
+        ...(prof.partner_category ? { partnerCategory: prof.partner_category as PartnerSignupCategory } : {}),
         hacks: Array.isArray(prof.hackathon_scope) && prof.hackathon_scope.length ? prof.hackathon_scope : ['biodegradable-packaging'],
         active: prof.active !== false,
       };
@@ -73,12 +75,15 @@ async function findOrHydrateUser(identifier: string, password: string): Promise<
       if (!error && data.user) {
         passwordValid = true;
         if (!user) {
-          const meta = data.user.user_metadata as { name?: string; role?: UserRole; user_id?: string } | undefined;
+          const meta = data.user.user_metadata as
+            | { name?: string; role?: UserRole; partnerCategory?: PartnerSignupCategory; user_id?: string }
+            | undefined;
           user = {
             id: meta?.user_id || data.user.id,
             name: meta?.name || emailToTry.split('@')[0],
             email: emailToTry,
             role: meta?.role || 'participant',
+            ...(meta?.partnerCategory ? { partnerCategory: meta.partnerCategory } : {}),
             hacks: meta?.role === 'superadmin' || meta?.role === 'admin' ? ['*'] : ['biodegradable-packaging'],
             active: true,
           };
@@ -143,6 +148,7 @@ const signupSchema = z.object({
   email: z.string().email(),
   password: z.string().min(8),
   role: z.enum(['superadmin', 'admin', 'jury', 'partner', 'mentor', 'participant']).default('participant'),
+  partnerCategory: z.enum(['Universities', 'Industry', 'Community', 'Government']).optional(),
 });
 
 authRouter.post('/signup', authLimiter, async (req, res) => {
@@ -173,6 +179,7 @@ authRouter.post('/signup', authLimiter, async (req, res) => {
     purpose: 'signup',
     name: parsed.data.name.trim(),
     role: parsed.data.role,
+    partnerCategory: parsed.data.partnerCategory,
     email,
     password: parsed.data.password,
     otp,
@@ -237,6 +244,7 @@ authRouter.post('/verify-otp', authLimiter, async (req, res) => {
       name: entry.name || uid,
       email: entry.email,
       role,
+      ...(role === 'partner' && entry.partnerCategory ? { partnerCategory: entry.partnerCategory } : {}),
       hacks,
       active: true,
       last: new Date().toISOString(),
@@ -249,7 +257,12 @@ authRouter.post('/verify-otp', authLimiter, async (req, res) => {
         email: entry.email,
         password: entry.password,
         email_confirm: true,
-        user_metadata: { name: newUser.name, role: newUser.role, user_id: uid },
+        user_metadata: {
+          name: newUser.name,
+          role: newUser.role,
+          ...(newUser.partnerCategory ? { partnerCategory: newUser.partnerCategory } : {}),
+          user_id: uid,
+        },
       });
       if (!adminErr && created?.user?.id) {
         authUserId = created.user.id;
@@ -259,7 +272,14 @@ authRouter.post('/verify-otp', authLimiter, async (req, res) => {
           ? await authSb.auth.signUp({
               email: entry.email,
               password: entry.password,
-              options: { data: { name: newUser.name, role: newUser.role, user_id: uid } },
+              options: {
+                data: {
+                  name: newUser.name,
+                  role: newUser.role,
+                  ...(newUser.partnerCategory ? { partnerCategory: newUser.partnerCategory } : {}),
+                  user_id: uid,
+                },
+              },
             })
           : { data: { user: null }, error: new Error('Supabase Auth client unavailable') };
         if (signUpErr) {
@@ -269,21 +289,46 @@ authRouter.post('/verify-otp', authLimiter, async (req, res) => {
         }
       }
 
-      const { error: profErr } = await sb.from('profiles').upsert(
-        {
-          auth_user_id: authUserId,
-          legacy_id: uid,
-          full_name: newUser.name,
-          email: newUser.email,
-          role: newUser.role,
-          hackathon_scope: hacks,
-          active: true,
-          last_sign_in_at: new Date().toISOString(),
-        },
-        { onConflict: 'email' }
-      );
-      if (profErr) {
-        console.error('[auth/signup] Supabase profiles upsert error:', profErr.message);
+      if (newUser.role === 'partner') {
+        const catMap: Record<string, string> = {
+          Universities: 'education',
+          Industry: 'corporates',
+          Community: 'ngo',
+          Government: 'ngo',
+        };
+        const { error: spErr } = await sb.from('site_partners').upsert(
+          {
+            id: uid,
+            category: catMap[newUser.partnerCategory || ''] || 'corporates',
+            name: newUser.name,
+            url: 'https://hiive.in',
+            logo: '',
+            description_en: newUser.partnerCategory ? `${newUser.partnerCategory} partner` : 'Partner',
+            sort: Math.floor(Date.now() / 1000),
+          },
+          { onConflict: 'id' }
+        );
+        if (spErr) {
+          console.error('[auth/signup] Supabase site_partners upsert error:', spErr.message);
+        }
+      } else {
+        const { error: profErr } = await sb.from('profiles').upsert(
+          {
+            auth_user_id: authUserId,
+            legacy_id: uid,
+            full_name: newUser.name,
+            email: newUser.email,
+            role: newUser.role,
+            partner_category: null,
+            hackathon_scope: hacks,
+            active: true,
+            last_sign_in_at: new Date().toISOString(),
+          },
+          { onConflict: 'email' }
+        );
+        if (profErr) {
+          console.error('[auth/signup] Supabase profiles upsert error:', profErr.message);
+        }
       }
     }
 

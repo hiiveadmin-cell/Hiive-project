@@ -1,8 +1,16 @@
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { ADM_IDLE_MS, can, type AdminUser, type Permission } from '@hiive/shared';
+import {
+  ADM_IDLE_MS,
+  can,
+  type AdminUser,
+  type PartnerSignupCategory,
+  type Permission,
+  type UserRole,
+} from '@hiive/shared';
 import { env } from '../config/env.js';
 import { dataStore } from '../services/dataStore.js';
+import { getSupabaseAdmin } from '../config/supabase.js';
 
 export interface AuthTokenPayload {
   uid: string;
@@ -18,8 +26,6 @@ declare global {
   }
 }
 
-// Tracks last activity timestamp per user ID for 30-minute idle logout enforcement.
-// In multi-container production, store in Redis with EX=1800 instead of process memory.
 const activityMap = new Map<string, number>();
 
 export function touchSession(uid: string): void {
@@ -35,7 +41,7 @@ export function signAuthToken(user: AdminUser): string {
   return jwt.sign({ uid: user.id, role: user.role }, env.JWT_SECRET, { expiresIn: '8h' });
 }
 
-export function requireAuth(req: Request, res: Response, next: NextFunction): void {
+export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer ')) {
     res.status(401).json({ error: 'Authentication required' });
@@ -52,7 +58,50 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
       return;
     }
 
-    const user = dataStore.getUserById(decoded.uid);
+    let user = dataStore.getUserById(decoded.uid);
+    if (!user) {
+      const sb = getSupabaseAdmin();
+      if (sb) {
+        if (decoded.role === 'partner') {
+          const { data: sp } = await sb
+            .from('site_partners')
+            .select('id, name')
+            .eq('id', decoded.uid)
+            .maybeSingle();
+          if (sp) {
+            user = {
+              id: sp.id,
+              name: sp.name,
+              email: `${sp.id}@partner.hiive`,
+              role: 'partner',
+              hacks: ['biodegradable-packaging'],
+              active: true,
+            };
+            dataStore.getState().users.push(user);
+          }
+        }
+        if (!user) {
+          const { data: prof } = await sb
+            .from('profiles')
+            .select('legacy_id, full_name, email, role, partner_category, hackathon_scope, active')
+            .eq('legacy_id', decoded.uid)
+            .maybeSingle();
+          if (prof && prof.active !== false) {
+            user = {
+              id: prof.legacy_id || decoded.uid,
+              name: prof.full_name,
+              email: prof.email,
+              role: prof.role as UserRole,
+              ...(prof.partner_category ? { partnerCategory: prof.partner_category as PartnerSignupCategory } : {}),
+              hacks: Array.isArray(prof.hackathon_scope) && prof.hackathon_scope.length ? prof.hackathon_scope : ['biodegradable-packaging'],
+              active: true,
+            };
+            dataStore.getState().users.push(user);
+          }
+        }
+      }
+    }
+
     if (!user) {
       res.status(401).json({ error: 'Account inactive or not found' });
       return;

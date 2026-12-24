@@ -139,21 +139,76 @@ publicRouter.post('/registrations', publicWriteLimiter, async (req, res) => {
 publicRouter.post('/mentors', publicWriteLimiter, async (req, res) => {
   const ref = `HIV-MN-${String(Math.floor(100000 + Math.random() * 900000))}`;
   const body = req.body || {};
-  const id = 'mn' + Date.now().toString(36);
+  let id = 'mn' + Date.now().toString(36);
+  const cleanEmail = String(body.email || '').trim().toLowerCase();
+
+  const sb = getSupabaseAdmin();
+  if (sb && cleanEmail) {
+    const { data, error } = await sb
+      .from('mentors')
+      .upsert(
+        {
+          ref_code: ref,
+          salutation: body.sal || '',
+          full_name: body.name || '',
+          gender: body.gender || 'Prefer not to say',
+          nationality: body.nat || 'Indian',
+          email: cleanEmail,
+          mobile: body.mobile || '',
+          state: body.state || 'Maharashtra',
+          city: body.city || 'Pune',
+          id_type: body.idt || 'aadhaar',
+          id_file_path: body.idf || '',
+          education: body.edu || [],
+          certifications: body.certs || [],
+          cert_files: body.certFiles || [],
+          assoc_org: body.assoc !== 'no',
+          org_name: body.org || '',
+          org_type: body.orgt || '',
+          designation: body.desig || '',
+          experience_years: Number(body.exp || 0),
+          domains: body.doms || [],
+          expertise_areas: body.areas || [],
+          research_summary: body.research || body.bio || '',
+          bio: body.bio || '',
+          hackathons: body.hacks || ['biodegradable-packaging'],
+          hours_per_month: body.hours || '5-8',
+          mentoring_mode: body.mode || 'both',
+          languages: body.langs || ['English'],
+          status: 'pending',
+          is_sample: false,
+          partner_id: body.partnerId || null,
+        },
+        { onConflict: 'email' }
+      )
+      .select('id, ref_code')
+      .single();
+
+    if (error) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
+    if (data?.id) id = String(data.id);
+  }
+
   const record = {
     ...body,
     id,
     ref,
+    email: cleanEmail,
     status: 'pending' as const,
     at: new Date().toISOString(),
     sample: false,
   };
-  dataStore.getState().mentors.unshift(record);
+  dataStore.getState().mentors = [
+    record,
+    ...dataStore.getState().mentors.filter((m) => m.email.toLowerCase() !== cleanEmail),
+  ];
   dataStore.logAudit('public', 'Mentor application received', `${ref} · ${body.name || 'Mentor'}`);
 
   await enqueueNotification({
     type: 'mentor_ack',
-    recipient: body.email || '',
+    recipient: cleanEmail,
     channels: ['email'],
     payload: { ref, name: body.name },
   });

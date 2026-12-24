@@ -31,32 +31,39 @@ export function AdminShell({ title, children }: { title: string; children: React
 
   const scopeLabel = user.hacks.includes('*') ? 'All hackathons' : user.hacks.map(hackShort).join(', ');
   const isAdmin = user.role === 'admin' || user.role === 'superadmin';
+  const isPartner = user.role === 'partner';
 
-  const navItems: NavItem[] = [
-    { to: '/admin/dashboard', label: 'Dashboard', icon: 'chart', show: true },
-    {
-      to: '/admin/applications',
-      label: user.role === 'mentor' ? 'My teams' : 'Applications',
-      icon: 'file',
-      show: user.role !== 'partner',
-    },
-    { to: '/admin/mentors', label: 'Mentors', icon: 'bulb', show: can('mentors', user) },
-    { to: '/admin/partners', label: 'Partners', icon: 'globe', show: isAdmin },
-    {
-      to: '/admin/schedule',
-      label: 'Evaluation schedule',
-      icon: 'calendar',
-      show: can('schedule', user) || can('availability', user),
-    },
-    {
-      to: '/admin/results',
-      label: 'Shortlist & results',
-      icon: 'trophy',
-      show: can('shortlist', user) || user.role === 'jury',
-    },
-    { to: '/admin/team', label: 'Team & access', icon: 'users', show: can('team', user) },
-    { to: '/admin/audit', label: 'Audit log', icon: 'shield', show: can('audit', user) },
-  ];
+  const navItems: NavItem[] = isPartner
+    ? [
+        { to: '/partner/dashboard', label: 'Overview', icon: 'chart', show: true },
+        { to: '/partner/mentors', label: 'Mentors', icon: 'bulb', show: true },
+        { to: '/partner/jury', label: 'Jury', icon: 'users', show: true },
+      ]
+    : [
+        { to: '/admin/dashboard', label: 'Dashboard', icon: 'chart', show: true },
+        {
+          to: '/admin/applications',
+          label: user.role === 'mentor' ? 'My teams' : 'Applications',
+          icon: 'file',
+          show: user.role !== 'partner',
+        },
+        { to: '/admin/mentors', label: 'Mentors', icon: 'bulb', show: can('mentors', user) },
+        { to: '/admin/partners', label: 'Partners', icon: 'globe', show: isAdmin },
+        {
+          to: '/admin/schedule',
+          label: 'Evaluation schedule',
+          icon: 'calendar',
+          show: can('schedule', user) || can('availability', user),
+        },
+        {
+          to: '/admin/results',
+          label: 'Shortlist & results',
+          icon: 'trophy',
+          show: can('shortlist', user) || user.role === 'jury',
+        },
+        { to: '/admin/team', label: 'Team & access', icon: 'users', show: can('team', user) },
+        { to: '/admin/audit', label: 'Audit log', icon: 'shield', show: can('audit', user) },
+      ];
 
   const isNavActive = (to: string) =>
     loc.pathname === to || (to === '/admin/applications' && loc.pathname.startsWith('/admin/applications/'));
@@ -68,7 +75,7 @@ export function AdminShell({ title, children }: { title: string; children: React
           <Link to="/" className="adm-brand-pill" aria-label="HiiVE — Home" style={{ textDecoration: 'none' }}>
             <HiiveMark compact />
           </Link>
-          <div className="adm-console-lbl">Admin console</div>
+          <div className="adm-console-lbl">{isPartner ? 'Partner console' : 'Admin console'}</div>
         </div>
 
         <nav className="adm-nav" aria-label="Console navigation">
@@ -110,7 +117,8 @@ export function AdminShell({ title, children }: { title: string; children: React
               <div>
                 <strong>{user.name}</strong>
                 <span>
-                  {ROLES[user.role]} · {scopeLabel}
+                  {ROLES[user.role]}
+                  {user.partnerCategory ? ` (${user.partnerCategory})` : ''} · {scopeLabel}
                 </span>
               </div>
             </div>

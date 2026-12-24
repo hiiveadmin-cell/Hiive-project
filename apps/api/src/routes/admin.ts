@@ -10,6 +10,7 @@ import {
   ROLES,
   type AdminUser,
   type AppStatus,
+  type PartnerSignupCategory,
 } from '@hiive/shared';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { dataStore } from '../services/dataStore.js';
@@ -25,8 +26,88 @@ const param = (v: string | string[] | undefined): string => (Array.isArray(v) ? 
 // Full hydrated state for the current role (filtered by scope & PII permissions)
 adminRouter.get('/state', async (req, res) => {
   await dataStore.syncApplicationsFromSupabase();
+
   const u = req.user!;
   const state = dataStore.getState();
+  const sb = getSupabaseAdmin();
+
+  if (sb) {
+    const { data: profs } = await sb
+      .from('profiles')
+      .select('legacy_id, full_name, email, role, partner_category, hackathon_scope, active')
+      .eq('role', 'partner');
+    for (const p of profs || []) {
+      if (!dataStore.getUserByEmail(p.email)) {
+        state.users.push({
+          id: p.legacy_id || p.email.split('@')[0],
+          name: p.full_name,
+          email: p.email,
+          role: 'partner',
+          ...(p.partner_category ? { partnerCategory: p.partner_category as PartnerSignupCategory } : {}),
+          hacks: Array.isArray(p.hackathon_scope) && p.hackathon_scope.length ? p.hackathon_scope : ['biodegradable-packaging'],
+          active: p.active !== false,
+        });
+      }
+    }
+
+    const { data: mRows } = await sb.from('mentors').select('*').order('created_at', { ascending: false });
+    for (const r of mRows || []) {
+      const idx = state.mentors.findIndex(
+        (m) => m.id === String(r.id) || m.email.toLowerCase() === String(r.email).toLowerCase()
+      );
+      const mapped = {
+        id: String(r.id),
+        ref: String(r.ref_code),
+        sal: String(r.salutation || ''),
+        name: String(r.full_name || ''),
+        gender: String(r.gender || ''),
+        nat: String(r.nationality || 'Indian'),
+        email: String(r.email || ''),
+        mobile: String(r.mobile || ''),
+        state: String(r.state || 'Maharashtra'),
+        city: String(r.city || ''),
+        li: String(r.linkedin_url || ''),
+        idt: String(r.id_type || 'aadhaar'),
+        idf: String(r.id_file_path || ''),
+        photo: String(r.photo_path || ''),
+        edu: Array.isArray(r.education) ? r.education : [],
+        certs: Array.isArray(r.certifications) ? r.certifications : [],
+        certFiles: Array.isArray(r.cert_files) ? r.cert_files : [],
+        assoc: (r.assoc_org ? 'yes' : 'no') as 'yes' | 'no',
+        org: String(r.org_name || ''),
+        orgt: String(r.org_type || ''),
+        desig: String(r.designation || ''),
+        dept: String(r.department || ''),
+        orgCity: String(r.org_city || ''),
+        orgSince: String(r.org_since || ''),
+        orgEmail: String(r.org_email || ''),
+        noc: String(r.noc_file_path || ''),
+        free: String(r.freelance_status || ''),
+        exp: Number(r.experience_years || 0),
+        prevm: String(r.prev_mentored || ''),
+        prevmDet: String(r.prev_mentored_details || ''),
+        doms: Array.isArray(r.domains) ? r.domains : [],
+        areas: Array.isArray(r.expertise_areas) ? r.expertise_areas : [],
+        research: String(r.research_summary || ''),
+        pubs: String(r.publications_count || ''),
+        pat: String(r.patents_count || ''),
+        scholar: String(r.scholar_url || ''),
+        bio: String(r.bio || ''),
+        hacks: Array.isArray(r.hackathons) ? r.hackathons : ['biodegradable-packaging'],
+        hours: String(r.hours_per_month || '5-8'),
+        mode: String(r.mentoring_mode || 'both'),
+        langs: Array.isArray(r.languages) ? r.languages : ['English'],
+        cv: String(r.cv_file_path || ''),
+        status: (r.status || 'pending') as 'pending' | 'approved' | 'rejected',
+        at: String(r.created_at || ''),
+        sample: Boolean(r.is_sample),
+        ...(r.partner_id ? { partnerId: String(r.partner_id) } : {}),
+      };
+      if (idx >= 0) state.mentors[idx] = mapped;
+      else state.mentors.unshift(mapped);
+    }
+  }
+
   const showPii = can('pii', u);
 
   const scopedApps = state.apps
@@ -69,6 +150,7 @@ adminRouter.get('/state', async (req, res) => {
       name: x.name,
       email: x.email,
       role: x.role,
+      partnerCategory: x.partnerCategory,
       hacks: x.hacks,
       active: x.active,
       mentorId: x.mentorId,
@@ -327,7 +409,7 @@ adminRouter.post('/apps/:ref/sessions', (req, res) => {
 });
 
 // Mentor approval / rejection / withdrawal
-adminRouter.post('/mentors/:id/decision', requirePermission('approveMentor'), (req, res) => {
+adminRouter.post('/mentors/:id/decision', requirePermission('approveMentor'), async (req, res) => {
   const state = dataStore.getState();
   const m = state.mentors.find((x) => x.id === req.params.id);
   if (!m) {
@@ -365,6 +447,10 @@ adminRouter.post('/mentors/:id/decision', requirePermission('approveMentor'), (r
     const acct = state.users.find((x) => x.mentorId === m.id);
     if (acct) acct.active = false;
     dataStore.logAudit(req.user!.id, 'Withdrew mentor approval', `${m.ref} · ${m.name}`);
+  }
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    await sb.from('mentors').update({ status: m.status }).eq('id', m.id);
   }
   res.json({ mentor: m });
 });
@@ -556,5 +642,52 @@ adminRouter.patch('/team/:id/toggle', requirePermission('team'), (req, res) => {
 adminRouter.post('/reset', requirePermission('reset'), (req, res) => {
   dataStore.resetDemo();
   dataStore.logAudit(req.user!.id, 'Reset demo data', 'All scores, decisions and results cleared');
+  res.json({ ok: true });
+});
+
+// Partner: Associate existing mentor by email & remove association
+adminRouter.post('/mentors/associate', async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  if (!email) {
+    res.status(400).json({ error: 'Mentor email is required' });
+    return;
+  }
+
+  const state = dataStore.getState();
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from('mentors')
+      .update({ partner_id: req.user!.id })
+      .eq('email', email)
+      .select('id, email')
+      .maybeSingle();
+    if (error) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
+    if (!data && !state.mentors.some((m) => m.email.toLowerCase() === email)) {
+      res.status(404).json({ error: 'No mentor found with this email.' });
+      return;
+    }
+  }
+
+  const local = state.mentors.find((m) => m.email.toLowerCase() === email);
+  if (local) local.partnerId = req.user!.id;
+  dataStore.logAudit(req.user!.id, 'Partner associated mentor', email);
+  res.json({ ok: true });
+});
+
+adminRouter.delete('/mentors/:id/associate', async (req, res) => {
+  const id = param(req.params.id);
+  const state = dataStore.getState();
+  const local = state.mentors.find((m) => m.id === id);
+  if (local) delete local.partnerId;
+
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    await sb.from('mentors').update({ partner_id: null }).eq('id', id);
+  }
+  dataStore.logAudit(req.user!.id, 'Partner removed mentor', id);
   res.json({ ok: true });
 });

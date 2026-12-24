@@ -1,5 +1,6 @@
-import { useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { AdminShell } from './AdminShell';
+import { useApp } from '../../context/AppContext';
 import { removePartner, savePartner, usePartners } from '../../lib/partnersStore';
 import { PARTNER_CATEGORIES, type PartnerCategoryId, type PartnerEntry } from '../../lib/partnersCatalog';
 import { supabase } from '../../lib/supabase';
@@ -149,10 +150,17 @@ function ConfirmRemove({ partner, done, close }: { partner: PartnerEntry; done: 
 }
 
 export function AdminPartnersPage() {
+  const { adm, refreshAdminState } = useApp();
   const { partners, error, reload } = usePartners();
   const [openId, setOpenId] = useState<string | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+
+  useEffect(() => {
+    void refreshAdminState();
+  }, [refreshAdminState]);
+
+  const signedUpPartners = adm.users.filter((u) => u.role === 'partner');
   const selected = partners.find((p) => p.id === openId);
   const removing = partners.find((p) => p.id === removeId);
 
@@ -166,6 +174,15 @@ export function AdminPartnersPage() {
     close();
   };
 
+  const renderCounts = (pid: string) => {
+    const mentorCount = adm.mentors.filter((m) => m.partnerId === pid && m.status === 'approved').length;
+    return (
+      <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+        <span className="pill win">Mentor {mentorCount}</span>
+      </div>
+    );
+  };
+
   return (
     <AdminShell title="Partners">
       <p className="muted">Open a partner to edit it. Changes appear on the Our Partners page.</p>
@@ -175,25 +192,37 @@ export function AdminPartnersPage() {
       {error && <div className="adm-banner warn">Could not load partners from Supabase: {error}</div>}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 20 }}>
-        {partners.map((p) => (
-          <div key={p.id} className="adm-panel" style={{ display: 'flex', flexDirection: 'column', gap: 12, minHeight: 220 }}>
-            <button
-              type="button"
-              onClick={() => setOpenId(p.id)}
-              style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 12, textAlign: 'left', cursor: 'pointer', font: 'inherit', background: 'none', border: 0, padding: 0 }}
-            >
-              <img src={p.logo} alt="" style={{ height: 80, maxWidth: '75%', objectFit: 'contain' }} />
-              <span>
-                <strong style={{ fontSize: 18 }}>{p.name}</strong>{' '}
-                <span className="muted">{TYPES[p.id] ?? PARTNER_CATEGORIES.find((c) => c.id === p.category)?.label[0]}</span>
-              </span>
-              {p.role && <span className="muted">{p.role[0]}</span>}
-            </button>
-            <button type="button" className="btn btn-s btn-sm" style={{ alignSelf: 'flex-end', color: '#C0262D' }} onClick={() => setRemoveId(p.id)}>
-              Remove
-            </button>
-          </div>
-        ))}
+        {partners.map((p) => {
+          const matchedUser = signedUpPartners.find(
+            (u) => u.id === p.id || u.name.toLowerCase() === p.name.toLowerCase()
+          );
+          return (
+            <div key={p.id} className="adm-panel" style={{ display: 'flex', flexDirection: 'column', gap: 12, minHeight: 220 }}>
+              <button
+                type="button"
+                onClick={() => setOpenId(p.id)}
+                style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 12, textAlign: 'left', cursor: 'pointer', font: 'inherit', background: 'none', border: 0, padding: 0 }}
+              >
+                {p.logo ? (
+                  <img src={p.logo} alt="" style={{ height: 80, maxWidth: '75%', objectFit: 'contain' }} />
+                ) : (
+                  <div style={{ height: 80, display: 'flex', alignItems: 'center', fontSize: 13 }} className="muted">
+                    No logo uploaded
+                  </div>
+                )}
+                <span>
+                  <strong style={{ fontSize: 18 }}>{p.name}</strong>{' '}
+                  <span className="muted">{TYPES[p.id] ?? PARTNER_CATEGORIES.find((c) => c.id === p.category)?.label[0]}</span>
+                </span>
+                {p.role && <span className="muted">{p.role[0]}</span>}
+                {renderCounts(matchedUser?.id || p.id)}
+              </button>
+              <button type="button" className="btn btn-s btn-sm" style={{ alignSelf: 'flex-end', color: '#C0262D' }} onClick={() => setRemoveId(p.id)}>
+                Remove
+              </button>
+            </div>
+          );
+        })}
       </div>
 
       {adding && <AddPartner done={done} close={close} />}

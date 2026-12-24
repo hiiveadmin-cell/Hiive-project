@@ -27,6 +27,7 @@ import { ResultsPage } from './pages/admin/ResultsPage';
 import { TeamAccessPage } from './pages/admin/TeamAccessPage';
 import { AuditLogPage } from './pages/admin/AuditLogPage';
 import { ParticipantDashboardPage } from './pages/participant/ParticipantDashboardPage';
+import { PartnerDashboardPage } from './pages/partner/PartnerDashboardPage';
 
 const ADMINS: UserRole[] = ['superadmin', 'admin'];
 const REVIEWERS: UserRole[] = ['superadmin', 'admin', 'jury', 'partner'];
@@ -82,7 +83,9 @@ export function App() {
               <Route path="/admin/audit" element={guard(ADMINS, <AuditLogPage />)} />
 
               <Route path="/jury/dashboard" element={guard(['jury'], <AdminDashboardPage />)} />
-              <Route path="/partner/dashboard" element={guard(['partner'], <AdminDashboardPage />)} />
+              <Route path="/partner/dashboard" element={guard(['partner'], <PartnerDashboardPage defaultTab="overview" />)} />
+              <Route path="/partner/mentors" element={guard(['partner'], <PartnerDashboardPage defaultTab="mentors" />)} />
+              <Route path="/partner/jury" element={guard(['partner'], <PartnerDashboardPage defaultTab="jury" />)} />
               <Route path="/mentor/dashboard" element={guard(['mentor'], <AdminDashboardPage />)} />
               <Route path="/participant/dashboard" element={guard(['participant'], <ParticipantDashboardPage />)} />
 

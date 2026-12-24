@@ -11,7 +11,9 @@ import { homeFor } from '../../components/RequireRole';
 const SIGNUP_ROLES: Array<{ value: UserRole; label: string }> = [
   { value: 'participant', label: 'Team Member' },
   { value: 'mentor', label: 'Mentor' },
+  { value: 'partner', label: 'Partner' },
 ];
+const PARTNER_CATEGORIES = ['Universities', 'Industry', 'Community', 'Government'] as const;
 
 export function AdminSignupPage() {
   const { adm, signInDemo, updateAdm } = useApp();
@@ -26,6 +28,7 @@ export function AdminSignupPage() {
 
   const [step, setStep] = useState<'form' | 'otp'>('form');
   const [role, setRole] = useState<UserRole>(initialRole);
+  const [partnerCategory, setPartnerCategory] = useState<(typeof PARTNER_CATEGORIES)[number]>('Universities');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -59,7 +62,13 @@ export function AdminSignupPage() {
       if (hasApiBackend()) {
         const res = await apiFetch<{ challengeId: string; email: string; emailSent: boolean }>('/auth/signup', {
           method: 'POST',
-          body: JSON.stringify({ name: name.trim(), email: cleanEmail, password, role }),
+          body: JSON.stringify({
+            name: name.trim(),
+            email: cleanEmail,
+            password,
+            role,
+            ...(role === 'partner' ? { partnerCategory } : {}),
+          }),
         });
         if (!res.ok) {
           setErr(res.error);
@@ -76,7 +85,7 @@ export function AdminSignupPage() {
           email: cleanEmail,
           password,
           options: {
-            data: { name: name.trim(), role },
+            data: { name: name.trim(), role, ...(role === 'partner' ? { partnerCategory } : {}) },
           },
         });
         if (error) {
@@ -139,6 +148,7 @@ export function AdminSignupPage() {
           name: name.trim(),
           email: cleanEmail,
           role,
+          ...(role === 'partner' ? { partnerCategory } : {}),
           hacks: role === 'superadmin' || role === 'admin' ? ['*'] : ['biodegradable-packaging'],
           active: true,
           last: new Date().toISOString(),
@@ -159,6 +169,7 @@ export function AdminSignupPage() {
         name: name.trim(),
         email: cleanEmail,
         role,
+        ...(role === 'partner' ? { partnerCategory } : {}),
         hacks: role === 'superadmin' || role === 'admin' ? ['*'] : ['biodegradable-packaging'],
         active: true,
         last: new Date().toISOString(),
@@ -203,6 +214,23 @@ export function AdminSignupPage() {
                   ))}
                 </select>
               </div>
+
+              {role === 'partner' && (
+                <div className="f-fld">
+                  <label>Category</label>
+                  <select
+                    required
+                    value={partnerCategory}
+                    onChange={(e) => setPartnerCategory(e.target.value as (typeof PARTNER_CATEGORIES)[number])}
+                  >
+                    {PARTNER_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="f-fld">
                 <label>Full Name</label>

@@ -1,21 +1,33 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MN_REJ, MN_ST, can, hackShort, mentorCapacity } from '@hiive/shared';
 import { useApp } from '../../context/AppContext';
 import { AdminShell } from './AdminShell';
 import { Ic } from '../../components/Icons';
 import { PageTransition } from '../../components/MotionPrimitives';
+import { apiFetch, hasApiBackend } from '../../lib/api';
 
 export function MentorsPage() {
-  const { user, adm, updateAdm, logAudit } = useApp();
+  const { user, adm, updateAdm, logAudit, refreshAdminState } = useApp();
   const [stF, setStF] = useState('all');
   const [rejReason, setRejReason] = useState(MN_REJ[0]);
 
+  useEffect(() => {
+    void refreshAdminState();
+  }, [refreshAdminState]);
+
   if (!user) return null;
 
-  const list = adm.mentors.filter((m) => stF === 'all' || m.status === stF);
+  const list = adm.mentors.filter((m) => !m.partnerId && (stF === 'all' || m.status === stF));
 
   const decideMentor = (id: string, status: 'approved' | 'rejected' | 'pending') => {
     const mObj = adm.mentors.find((m) => m.id === id);
+    if (hasApiBackend()) {
+      const action = status === 'approved' ? 'approve' : status === 'rejected' ? 'reject' : 'withdraw';
+      void apiFetch(`/admin/mentors/${id}/decision`, {
+        method: 'POST',
+        body: JSON.stringify({ action, reason: status === 'rejected' ? rejReason : undefined }),
+      });
+    }
     updateAdm((prev) => ({
       ...prev,
       mentors: prev.mentors.map((m) =>
@@ -33,6 +45,14 @@ export function MentorsPage() {
       ),
     }));
     logAudit(`Mentor ${status}`, `${mObj?.ref || id} · ${mObj?.name || ''}`);
+  };
+
+  const removeMentor = (id: string, name: string) => {
+    updateAdm((prev) => ({
+      ...prev,
+      mentors: prev.mentors.filter((m) => m.id !== id),
+    }));
+    logAudit('Mentor removed', `${id} · ${name}`);
   };
 
   const assignedCount = (mid: string) =>
@@ -128,6 +148,14 @@ export function MentorsPage() {
                                 Withdraw approval
                               </button>
                             )}
+                            <button
+                              type="button"
+                              className="btn btn-s btn-sm"
+                              style={{ color: '#C0262D' }}
+                              onClick={() => removeMentor(m.id, m.name)}
+                            >
+                              Remove
+                            </button>
                           </div>
                         )}
                       </td>

@@ -23,6 +23,8 @@ export type Permission =
   | 'availability'
   | 'schedule';
 
+export type PartnerSignupCategory = 'Universities' | 'Industry' | 'Community' | 'Government';
+
 export interface AdminUser {
   id: string;
   name: string;
@@ -31,7 +33,18 @@ export interface AdminUser {
   hacks: string[];
   active: boolean;
   mentorId?: string;
+  partnerCategory?: PartnerSignupCategory;
   last?: string;
+}
+
+export interface JuryMemberRecord {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  category: PartnerSignupCategory;
+  partnerId?: string;
+  createdAt: string;
 }
 
 export interface TeamMember {
@@ -173,6 +186,7 @@ export interface MentorRecord {
   at: string;
   sample: boolean;
   decided?: ScreenDecision;
+  partnerId?: string;
 }
 
 export interface MentoringSession {
@@ -260,6 +274,7 @@ export interface AdminState {
   apps: ApplicationRecord[];
   scores: Record<string, Record<string, JuryScoreEntry>>;
   mentors: MentorRecord[];
+  juries?: JuryMemberRecord[];
   sessions: Record<string, MentoringSession[]>;
   users: AdminUser[];
   results: Record<string, HackathonResult>;
