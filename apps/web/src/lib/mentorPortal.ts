@@ -4,6 +4,7 @@ import {
   computeAppScore,
   getTeamInviteSummary,
   mentorCapacity,
+  mergeSessionsWithAutoMeetings,
   type AdminState,
   type AdminUser,
   type AppStatus,
@@ -65,7 +66,10 @@ export function getTeamStatusDisplay(status: AppStatus): { label: string; tone: 
 }
 
 export function getTeamProgressSummary(app: ApplicationRecord, adm: AdminState): TeamProgressSummary {
-  const sessions = adm.sessions[app.ref] || [];
+  const sessions = mergeSessionsWithAutoMeetings(
+    adm.sessions[app.ref] || [],
+    (adm.meetings || {})[app.ref] || []
+  );
   const sc = computeAppScore(app.hack, adm.scores[app.ref]);
   const resPublished = adm.results[app.hack]?.status === 'published';
   const statusDisplay = getTeamStatusDisplay(app.status);
@@ -179,7 +183,10 @@ export function getMentorPortalStats(
   const assignedCount = scopedApps.length;
 
   const sessionsLogged = scopedApps.reduce((total, app) => {
-    const teamSessions = adm.sessions[app.ref] || [];
+    const teamSessions = mergeSessionsWithAutoMeetings(
+      adm.sessions[app.ref] || [],
+      (adm.meetings || {})[app.ref] || []
+    );
     const mine = teamSessions.filter(
       (s) =>
         s.by === user.id ||

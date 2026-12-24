@@ -1,11 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { QUESTIONS, fmtDur, hackEn, type ApplicationRecord } from '@hiive/shared';
+import {
+  QUESTIONS,
+  fmtDur,
+  hackEn,
+  mergeSessionsWithAutoMeetings,
+  type ApplicationRecord,
+} from '@hiive/shared';
 import { useApp } from '../context/AppContext';
 import { AdminShell } from '../pages/admin/AdminShell';
 import { Ic } from './Icons';
 import { PageTransition } from './MotionPrimitives';
 import { TeamMilestoneStrip } from './TeamMilestoneStrip';
+import { MentorMeetingSchedulerSection } from './MentorMeetingSchedulerSection';
+import { MentorFollowupChatSection } from './MentorFollowupChatSection';
 import { apiFetch, hasApiBackend } from '../lib/api';
 import {
   PROGRESS_RATINGS,
@@ -16,15 +24,13 @@ import {
   loadSessionRatings,
   loadTestingBooking,
   resolveSessionAuthor,
-  saveSessionRating,
   saveTestingBooking,
 } from '../lib/mentorPortal';
 import '../styles/mentorPortal.css';
 
 export function MentorTeamDetailView({ app }: { app: ApplicationRecord }) {
-  const { user, adm, updateAdm, logAudit } = useApp();
+  const { user, adm, logAudit } = useApp();
   const [searchParams] = useSearchParams();
-  const notesRef = useRef<HTMLTextAreaElement>(null);
 
   const [testingOpen, setTestingOpen] = useState(true);
   const [booking, setBooking] = useState(() => loadTestingBooking(app.ref));
@@ -32,14 +38,7 @@ export function MentorTeamDetailView({ app }: { app: ApplicationRecord }) {
   const [testDate, setTestDate] = useState(() => loadTestingBooking(app.ref)?.date || '');
   const [testErr, setTestErr] = useState('');
 
-  const [sDate, setSDate] = useState(new Date().toISOString().slice(0, 10));
-  const [sMins, setSMins] = useState(45);
-  const [sMode, setSMode] = useState<'online' | 'inperson' | 'phone'>('online');
-  const [sRating, setSRating] = useState('');
-  const [sNotes, setSNotes] = useState('');
-  const [sNext, setSNext] = useState('');
-  const [sErr, setSErr] = useState('');
-  const [ratingsMap, setRatingsMap] = useState<Record<string, string>>(() => loadSessionRatings());
+  const [ratingsMap] = useState<Record<string, string>>(() => loadSessionRatings());
   const [fileErr, setFileErr] = useState('');
 
   useEffect(() => {
@@ -49,16 +48,13 @@ export function MentorTeamDetailView({ app }: { app: ApplicationRecord }) {
     setTestDate(existing?.date || '');
   }, [app.ref]);
 
-  useEffect(() => {
-    if (searchParams.get('focus') === 'session') {
-      notesRef.current?.focus();
-    }
-  }, [searchParams]);
-
   if (!user) return null;
 
   const progress = getTeamProgressSummary(app, adm);
-  const sessions = adm.sessions[app.ref] || [];
+  const sessions = mergeSessionsWithAutoMeetings(
+    adm.sessions[app.ref] || [],
+    (adm.meetings || {})[app.ref] || []
+  );
   const questions = QUESTIONS[app.hack] || QUESTIONS['biodegradable-packaging'] || [];
   const hasIp = app.pw?.some((item) => item.type === 'publication');
   const ipStatus = hasIp ? 'IP / Publication filed' : 'No IP filed yet';
@@ -93,75 +89,6 @@ export function MentorTeamDetailView({ app }: { app: ApplicationRecord }) {
     saveTestingBooking(app.ref, nextBooking);
     setBooking(nextBooking);
     logAudit('Recorded certified testing booking', `${app.ref} · ${cleanLab} (${testDate})`);
-  };
-
-  const handleSaveSession = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSErr('');
-    const cleanNotes = sNotes.trim();
-    if (cleanNotes.length < 20) {
-      setSErr('Please write at least 20 characters about what you discussed.');
-      return;
-    }
-
-    const mid = user.mentorId || app.mentors?.[0]?.id || 'mn1';
-    const cleanNext = sNext.trim();
-    const mins = Math.max(5, Number(sMins) || 45);
-
-    if (sRating) {
-      const rKey = getSessionRatingKey(app.ref, sDate, cleanNotes);
-      saveSessionRating(rKey, sRating);
-      setRatingsMap((prev) => ({ ...prev, [rKey]: sRating }));
-    }
-
-    if (hasApiBackend()) {
-      const res = await apiFetch<{ sessions: typeof sessions }>(`/admin/apps/${app.ref}/sessions`, {
-        method: 'POST',
-        body: JSON.stringify({
-          date: sDate,
-          mins,
-          mode: sMode,
-          notes: cleanNotes,
-          next: cleanNext,
-        }),
-      });
-      if (!res.ok) {
-        setSErr(res.error);
-        return;
-      }
-      updateAdm((prev) => ({
-        ...prev,
-        sessions: {
-          ...prev.sessions,
-          [app.ref]: res.data.sessions,
-        },
-      }));
-    } else {
-      updateAdm((prev) => ({
-        ...prev,
-        sessions: {
-          ...prev.sessions,
-          [app.ref]: [
-            {
-              mid,
-              by: user.id,
-              date: sDate,
-              mins,
-              mode: sMode,
-              notes: cleanNotes,
-              next: cleanNext,
-              at: new Date().toISOString(),
-            },
-            ...(prev.sessions[app.ref] || []),
-          ].sort((a, b) => b.date.localeCompare(a.date)),
-        },
-      }));
-      logAudit('Logged mentoring session', `${app.ref} · ${mins} min (${sMode})`);
-    }
-
-    setSNotes('');
-    setSNext('');
-    setSRating('');
   };
 
   return (
@@ -391,98 +318,24 @@ export function MentorTeamDetailView({ app }: { app: ApplicationRecord }) {
           </div>
 
           <div className="mt-col mt-col-side">
-            <section className="mt-panel">
-              <h3 className="mt-panel-title">
-                <Ic name="msg" size={17} /> Log a mentoring session
-              </h3>
-              {sErr && <div className="adm-banner err">{sErr}</div>}
-              <form onSubmit={handleSaveSession}>
-                <div className="mt-form-2col">
-                  <div className="f-fld">
-                    <label htmlFor="mt-ses-date">Date</label>
-                    <input
-                      id="mt-ses-date"
-                      type="date"
-                      value={sDate}
-                      onChange={(e) => setSDate(e.target.value)}
-                    />
-                  </div>
-                  <div className="f-fld">
-                    <label htmlFor="mt-ses-mins">Duration (minutes)</label>
-                    <input
-                      id="mt-ses-mins"
-                      type="number"
-                      min={5}
-                      value={sMins}
-                      onChange={(e) => setSMins(Number(e.target.value) || 45)}
-                    />
-                  </div>
-                  <div className="f-fld">
-                    <label htmlFor="mt-ses-mode">Mode</label>
-                    <select
-                      id="mt-ses-mode"
-                      value={sMode}
-                      onChange={(e) => setSMode(e.target.value as 'online' | 'inperson' | 'phone')}
-                    >
-                      <option value="online">Online</option>
-                      <option value="inperson">In person</option>
-                      <option value="phone">Phone</option>
-                    </select>
-                  </div>
-                  <div className="f-fld">
-                    <label htmlFor="mt-ses-rating">Progress rating</label>
-                    <select
-                      id="mt-ses-rating"
-                      value={sRating}
-                      onChange={(e) => setSRating(e.target.value)}
-                    >
-                      <option value="">Select</option>
-                      {PROGRESS_RATINGS.map((r) => (
-                        <option key={r.value} value={r.value}>
-                          {r.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="f-fld">
-                  <label htmlFor="mt-ses-notes">What you discussed</label>
-                  <textarea
-                    id="mt-ses-notes"
-                    ref={notesRef}
-                    rows={4}
-                    minLength={20}
-                    required
-                    placeholder="Progress, blockers and advice given"
-                    value={sNotes}
-                    onChange={(e) => setSNotes(e.target.value)}
-                  />
-                  <span className="mt-field-hint">
-                    At least 20 characters. Visible to the HiiVE team.
-                  </span>
-                </div>
-
-                <div className="f-fld">
-                  <label htmlFor="mt-ses-next">Agreed next steps (optional)</label>
-                  <input
-                    id="mt-ses-next"
-                    type="text"
-                    value={sNext}
-                    onChange={(e) => setSNext(e.target.value)}
-                  />
-                </div>
-
-                <button type="submit" className="btn btn-navy btn-sm">
-                  <Ic name="check" size={15} /> Save session
-                </button>
-              </form>
-            </section>
+            <div className="space-y-4">
+              <MentorMeetingSchedulerSection
+                app={app}
+                autoFocus={
+                  searchParams.get('focus') === 'meeting' ||
+                  searchParams.get('focus') === 'session'
+                }
+              />
+              <MentorFollowupChatSection app={app} />
+            </div>
 
             <section className="mt-panel">
               <h3 className="mt-panel-title">
                 <Ic name="clock" size={17} /> Sessions ({sessions.length})
               </h3>
+              <p className="mt-note">
+                Meetings scheduled above are logged here automatically.
+              </p>
               {sessions.length === 0 ? (
                 <p className="muted" style={{ margin: 0 }}>
                   No mentoring sessions logged yet.

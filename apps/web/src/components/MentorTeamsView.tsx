@@ -97,8 +97,8 @@ export function MentorTeamsView({ scopedApps }: { scopedApps: ApplicationRecord[
                   <Link to={`/mentor/applications/${app.ref}`} className="btn btn-navy btn-sm">
                     <Ic name="eye" size={15} /> Open team
                   </Link>
-                  <Link to={`/mentor/applications/${app.ref}?focus=session`} className="btn btn-s btn-sm">
-                    <Ic name="msg" size={15} /> Log a session
+                  <Link to={`/mentor/applications/${app.ref}?focus=meeting`} className="btn btn-s btn-sm">
+                    <Ic name="calendar" size={15} /> Schedule meeting
                   </Link>
                 </div>
               </article>

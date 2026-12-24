@@ -40,6 +40,12 @@ import {
   validateMentorAssignment,
 } from '../services/mentorAssignmentStore.js';
 import {
+  filterRecordsForApps,
+  resolveVisibleMentorsForUser,
+  syncMeetingsAndChatsFromSupabase,
+} from '../services/mentorMeetingStore.js';
+import { mentorMeetingsRouter } from './mentorMeetings.js';
+import {
   getUploadLogs,
   recordUploadLog,
   resolveBucketAndPath,
@@ -50,6 +56,7 @@ import { getSupabaseAdmin } from '../config/supabase.js';
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth);
+adminRouter.use(mentorMeetingsRouter);
 
 const param = (v: string | string[] | undefined): string => (Array.isArray(v) ? v[0] || '' : v || '');
 
@@ -60,6 +67,7 @@ adminRouter.get('/state', async (req, res) => {
   const state = dataStore.getState();
   await syncMentorsFromSupabase(state);
   await syncSessionsFromSupabase(state);
+  await syncMeetingsAndChatsFromSupabase(state);
   const showPii = can('pii', u);
 
   const scopedApps = state.apps
@@ -97,8 +105,10 @@ adminRouter.get('/state', async (req, res) => {
     v: state.v,
     apps: scopedApps,
     scores: scopedScores,
-    mentors: can('mentors', u) || u.role === 'mentor' ? state.mentors : [],
-    sessions: state.sessions,
+    mentors: resolveVisibleMentorsForUser(u, scopedApps, state.mentors),
+    sessions: filterRecordsForApps(state.sessions, scopedApps),
+    meetings: filterRecordsForApps(state.meetings || {}, scopedApps),
+    mentorChats: filterRecordsForApps(state.mentorChats || {}, scopedApps),
     evals: state.evals,
     results: state.results,
     users: state.users.map((x) => ({

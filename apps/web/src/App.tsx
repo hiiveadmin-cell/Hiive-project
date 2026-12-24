@@ -26,6 +26,7 @@ import { MentorsPage } from './pages/admin/MentorsPage';
 import { MentorProfilePage } from './pages/admin/MentorProfilePage';
 import { MentorPersonalDetailsPage } from './pages/admin/MentorPersonalDetailsPage';
 import { ParticipantHackathonsPage } from './pages/admin/ParticipantHackathonsPage';
+import { ParticipantMentorPage } from './pages/admin/ParticipantMentorPage';
 import { ParticipantPersonalDetailPage } from './pages/admin/ParticipantPersonalDetailPage';
 import { SchedulePage } from './pages/admin/SchedulePage';
 import { ResultsPage } from './pages/admin/ResultsPage';
@@ -75,6 +76,7 @@ export function App() {
               <Route path="/participant" element={<Navigate to="/participant/dashboard" replace />} />
               <Route path="/participant/dashboard" element={guard(['participant'], <AdminDashboardPage />)} />
               <Route path="/participant/hackathons" element={guard(['participant'], <ParticipantHackathonsPage />)} />
+              <Route path="/participant/mentor" element={guard(['participant'], <ParticipantMentorPage />)} />
               <Route path="/participant/personal-detail" element={guard(['participant'], <ParticipantPersonalDetailPage />)} />
 
               <Route path="/mentor" element={<Navigate to="/mentor/dashboard" replace />} />

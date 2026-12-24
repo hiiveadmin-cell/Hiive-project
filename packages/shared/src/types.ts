@@ -191,6 +191,31 @@ export interface MentoringSession {
   at: string;
 }
 
+export interface MentorMeeting {
+  id: string;
+  ref: string;
+  mid: string;
+  by: string;
+  byName: string;
+  title: string;
+  meetLink: string;
+  scheduledAt: string;
+  durationMins: number;
+  agenda: string;
+  status: 'scheduled' | 'completed' | 'cancelled';
+  createdAt: string;
+}
+
+export interface MentorChatMessage {
+  id: string;
+  ref: string;
+  senderId: string;
+  senderName: string;
+  senderRole: UserRole;
+  message: string;
+  createdAt: string;
+}
+
 export interface EvalSession {
   id: string;
   slot: string;
@@ -266,6 +291,8 @@ export interface AdminState {
   scores: Record<string, Record<string, JuryScoreEntry>>;
   mentors: MentorRecord[];
   sessions: Record<string, MentoringSession[]>;
+  meetings?: Record<string, MentorMeeting[]>;
+  mentorChats?: Record<string, MentorChatMessage[]>;
   users: AdminUser[];
   results: Record<string, HackathonResult>;
   audit: AuditEntry[];

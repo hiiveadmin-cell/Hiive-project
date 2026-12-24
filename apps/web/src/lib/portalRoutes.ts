@@ -31,6 +31,7 @@ export function isRouteAllowedForPortal(
     return (
       pathname === '/participant/dashboard' ||
       pathname === '/participant/hackathons' ||
+      pathname === '/participant/mentor' ||
       pathname === '/participant/personal-detail'
     );
   }

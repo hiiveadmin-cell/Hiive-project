@@ -116,6 +116,7 @@ export function getPortalSidebar(
     items: [
       { to: dashboardTo, label: 'Dashboard', icon: 'chart' },
       { to: `${base}/hackathons`, label: 'Hackathons', icon: 'trophy' },
+      { to: `${base}/mentor`, label: 'Mentor', icon: 'bulb' },
       { to: `${base}/personal-detail`, label: 'Personal Detail', icon: 'users' },
     ],
   };

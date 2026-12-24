@@ -151,6 +151,8 @@ export function createSeedState(): AdminState {
     scores: {},
     mentors: MS.mentors,
     sessions: {},
+    meetings: {},
+    mentorChats: {},
     users: ADM_USERS0.map((u) => ({ ...u })),
     results: {},
     audit: [],
