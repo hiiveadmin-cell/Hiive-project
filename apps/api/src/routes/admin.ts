@@ -1,25 +1,63 @@
 import { Router } from 'express';
 import {
   ADM_REQ_EVAL,
+  addTeamMemberToApplication,
+  applyInviteResponse,
   can,
   computeAppScore,
   critTotal,
   EVAL_ST,
   hackShort,
   inScope,
+  isRegistrationComplete,
+  isTeamLeadUser,
+  removeTeamMemberFromApplication,
   ROLES,
   type AdminUser,
   type AppStatus,
   type PartnerSignupCategory,
+  type InviteDecision,
 } from '@hiive/shared';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 import { dataStore } from '../services/dataStore.js';
+import {
+  persistTeamInviteDecision,
+  syncApplicationMembersInSupabase,
+} from '../services/inviteStore.js';
+import {
+  buildMentorRecordFromPayload,
+  linkMentorAccount,
+  persistMentorDecisionInSupabase,
+  sanitizeVerifiedMentorPatch,
+  syncMentorsFromSupabase,
+  updateVerifiedMentorInSupabase,
+  upsertMentorInSupabase,
+} from '../services/mentorStore.js';
+import {
+  persistMentorAssignmentInSupabase,
+  persistMentoringSessionInSupabase,
+  removeMentorAssignmentInSupabase,
+  syncSessionsFromSupabase,
+  validateMentorAssignment,
+} from '../services/mentorAssignmentStore.js';
+import {
+  filterRecordsForApps,
+  resolveVisibleMentorsForUser,
+  syncMeetingsAndChatsFromSupabase,
+} from '../services/mentorMeetingStore.js';
+import { mentorMeetingsRouter } from './mentorMeetings.js';
+import {
+  getUploadLogs,
+  recordUploadLog,
+  resolveBucketAndPath,
+} from '../services/uploadService.js';
 import { enqueueNotification } from '../services/queueService.js';
-import { sendTeamStatusEmail } from '../services/emailService.js';
+import { sendEmail, sendTeamStatusEmail } from '../services/emailService.js';
 import { getSupabaseAdmin } from '../config/supabase.js';
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth);
+adminRouter.use(mentorMeetingsRouter);
 
 const param = (v: string | string[] | undefined): string => (Array.isArray(v) ? v[0] || '' : v || '');
 
@@ -50,76 +88,34 @@ adminRouter.get('/state', async (req, res) => {
       }
     }
 
-    const { data: mRows } = await sb.from('mentors').select('*').order('created_at', { ascending: false });
-    for (const r of mRows || []) {
-      const idx = state.mentors.findIndex(
-        (m) => m.id === String(r.id) || m.email.toLowerCase() === String(r.email).toLowerCase()
-      );
-      const mapped = {
-        id: String(r.id),
-        ref: String(r.ref_code),
-        sal: String(r.salutation || ''),
-        name: String(r.full_name || ''),
-        gender: String(r.gender || ''),
-        nat: String(r.nationality || 'Indian'),
-        email: String(r.email || ''),
-        mobile: String(r.mobile || ''),
-        state: String(r.state || 'Maharashtra'),
-        city: String(r.city || ''),
-        li: String(r.linkedin_url || ''),
-        idt: String(r.id_type || 'aadhaar'),
-        idf: String(r.id_file_path || ''),
-        photo: String(r.photo_path || ''),
-        edu: Array.isArray(r.education) ? r.education : [],
-        certs: Array.isArray(r.certifications) ? r.certifications : [],
-        certFiles: Array.isArray(r.cert_files) ? r.cert_files : [],
-        assoc: (r.assoc_org ? 'yes' : 'no') as 'yes' | 'no',
-        org: String(r.org_name || ''),
-        orgt: String(r.org_type || ''),
-        desig: String(r.designation || ''),
-        dept: String(r.department || ''),
-        orgCity: String(r.org_city || ''),
-        orgSince: String(r.org_since || ''),
-        orgEmail: String(r.org_email || ''),
-        noc: String(r.noc_file_path || ''),
-        free: String(r.freelance_status || ''),
-        exp: Number(r.experience_years || 0),
-        prevm: String(r.prev_mentored || ''),
-        prevmDet: String(r.prev_mentored_details || ''),
-        doms: Array.isArray(r.domains) ? r.domains : [],
-        areas: Array.isArray(r.expertise_areas) ? r.expertise_areas : [],
-        research: String(r.research_summary || ''),
-        pubs: String(r.publications_count || ''),
-        pat: String(r.patents_count || ''),
-        scholar: String(r.scholar_url || ''),
-        bio: String(r.bio || ''),
-        hacks: Array.isArray(r.hackathons) ? r.hackathons : ['biodegradable-packaging'],
-        hours: String(r.hours_per_month || '5-8'),
-        mode: String(r.mentoring_mode || 'both'),
-        langs: Array.isArray(r.languages) ? r.languages : ['English'],
-        cv: String(r.cv_file_path || ''),
-        status: (r.status || 'pending') as 'pending' | 'approved' | 'rejected',
-        at: String(r.created_at || ''),
-        sample: Boolean(r.is_sample),
-        ...(r.partner_id ? { partnerId: String(r.partner_id) } : {}),
-      };
-      if (idx >= 0) state.mentors[idx] = mapped;
-      else state.mentors.unshift(mapped);
-    }
   }
 
+  await syncMentorsFromSupabase(state);
+  await syncSessionsFromSupabase(state);
+  await syncMeetingsAndChatsFromSupabase(state);
+  if (sb) {
+    const { data: links } = await sb.from('mentors').select('id, partner_id').not('partner_id', 'is', null);
+    for (const l of links || []) {
+      const m = state.mentors.find((x) => x.id === String(l.id));
+      if (m) m.partnerId = String(l.partner_id);
+    }
+  }
   const showPii = can('pii', u);
 
   const scopedApps = state.apps
-    .filter((a) => inScope(a, u))
+    .filter((a) =>
+      u.role === 'participant'
+        ? (a.members || []).some((m) => m.email.trim().toLowerCase() === u.email.trim().toLowerCase())
+        : inScope(a, u)
+    )
     .map((a) => ({
       ...a,
       members: showPii
         ? a.members
         : a.members.map((m) => ({
             ...m,
-            email: u.role === 'mentor' ? m.email : '',
-            mobile: u.role === 'mentor' ? m.mobile : '',
+            email: u.role === 'mentor' || u.role === 'participant' ? m.email : '',
+            mobile: u.role === 'mentor' || u.role === 'participant' ? m.mobile : '',
             idf: m.idf ? 'on_file' : '',
             addr: '',
           })),
@@ -141,8 +137,10 @@ adminRouter.get('/state', async (req, res) => {
     v: state.v,
     apps: scopedApps,
     scores: scopedScores,
-    mentors: can('mentors', u) || u.role === 'mentor' ? state.mentors : [],
-    sessions: state.sessions,
+    mentors: resolveVisibleMentorsForUser(u, scopedApps, state.mentors),
+    sessions: filterRecordsForApps(state.sessions, scopedApps),
+    meetings: filterRecordsForApps(state.meetings || {}, scopedApps),
+    mentorChats: filterRecordsForApps(state.mentorChats || {}, scopedApps),
     evals: state.evals,
     results: state.results,
     users: state.users.map((x) => ({
@@ -162,26 +160,199 @@ adminRouter.get('/state', async (req, res) => {
 
 // Signed download URL for uploaded PDFs and media in Supabase Storage
 adminRouter.get('/files/signed-url', async (req, res) => {
-  const path = String(req.query.path || '').trim();
-  if (!path || path.length > 300 || path.includes('..') || path.startsWith('/')) {
-    res.status(400).json({ error: 'Valid storage path is required' });
+  const rawPath = String(req.query.path || '');
+  const rawBucket = typeof req.query.bucket === 'string' ? req.query.bucket : undefined;
+  const resolved = resolveBucketAndPath(rawPath, rawBucket);
+  if (!resolved.ok) {
+    res.status(400).json({ error: resolved.error });
     return;
   }
-  if (path.includes('/ids/') && !can('pii', req.user!)) {
+
+  const { bucket, path } = resolved;
+  const state = dataStore.getState();
+  const isOwnMentorIdDoc =
+    req.user!.role === 'mentor' &&
+    bucket === 'mentor' &&
+    state.mentors.some(
+      (m) =>
+        ((req.user!.mentorId && m.id === req.user!.mentorId) ||
+          m.email.toLowerCase() === req.user!.email.toLowerCase()) &&
+        m.idf === path
+    );
+
+  if (path.includes('/ids/') && !can('pii', req.user!) && !isOwnMentorIdDoc) {
     res.status(403).json({ error: 'Missing permission to access identity documents' });
     return;
   }
+
   const sb = getSupabaseAdmin();
   if (!sb) {
     res.status(503).json({ error: 'Supabase Storage is not configured' });
     return;
   }
-  const { data, error } = await sb.storage.from('submissions').createSignedUrl(path, 300);
+  const { data, error } = await sb.storage.from(bucket).createSignedUrl(path, 300);
   if (error || !data?.signedUrl) {
     res.status(500).json({ error: error?.message || 'Failed to generate download link' });
     return;
   }
-  res.json({ signedUrl: data.signedUrl });
+
+  await recordUploadLog({
+    actorId: req.user!.id,
+    actorEmail: req.user!.email,
+    bucket,
+    storagePath: path,
+    status: 'viewed',
+  });
+
+  res.json({ signedUrl: data.signedUrl, bucket });
+});
+
+adminRouter.get('/upload-logs', requirePermission('audit'), async (_req, res) => {
+  const logs = await getUploadLogs();
+  res.json({ uploadLogs: logs });
+});
+
+adminRouter.post('/apps/:ref/invite-response', async (req, res) => {
+  const { decision } = req.body as { decision?: InviteDecision };
+  if (decision !== 'accepted' && decision !== 'declined') {
+    res.status(400).json({ error: 'Decision must be accepted or declined' });
+    return;
+  }
+
+  const state = dataStore.getState();
+  let appIdx = state.apps.findIndex((a) => a.ref === req.params.ref);
+  if (appIdx === -1) {
+    await dataStore.syncApplicationsFromSupabase();
+    appIdx = state.apps.findIndex((a) => a.ref === req.params.ref);
+  }
+  if (appIdx === -1) {
+    res.status(404).json({ error: 'Application not found' });
+    return;
+  }
+
+  const respondedAt = new Date().toISOString();
+  const result = applyInviteResponse(state.apps[appIdx], req.user!.email, decision, respondedAt);
+  if (!result.changed) {
+    res.status(403).json({ error: 'No pending or matching team member invitation for your email' });
+    return;
+  }
+
+  state.apps[appIdx] = result.updatedApp;
+  await persistTeamInviteDecision(result.updatedApp, result.memberIndex, decision, respondedAt);
+  dataStore.logAudit(
+    req.user!.id,
+    decision === 'accepted' ? 'Accepted team invite' : 'Declined team invite',
+    `${result.updatedApp.ref} · ${result.updatedApp.team} (${req.user!.email})`
+  );
+
+  const lead = result.updatedApp.members.find((m) => m.lead) || result.updatedApp.members[0];
+  if (lead?.email) {
+    await enqueueNotification({
+      type: 'team_invite_response',
+      recipient: lead.email,
+      channels: ['email'],
+      payload: {
+        ref: result.updatedApp.ref,
+        team: result.updatedApp.team,
+        memberEmail: req.user!.email,
+        decision,
+        inviteCompletion: result.updatedApp.inviteCompletion,
+      },
+    });
+  }
+
+  res.json({ app: result.updatedApp, inviteCompletion: result.updatedApp.inviteCompletion });
+});
+
+adminRouter.post('/apps/:ref/members', async (req, res) => {
+  const state = dataStore.getState();
+  let appIdx = state.apps.findIndex((a) => a.ref === req.params.ref);
+  if (appIdx === -1) {
+    await dataStore.syncApplicationsFromSupabase();
+    appIdx = state.apps.findIndex((a) => a.ref === req.params.ref);
+  }
+  if (appIdx === -1) {
+    res.status(404).json({ error: 'Application not found' });
+    return;
+  }
+
+  const currentApp = state.apps[appIdx];
+  if (!isTeamLeadUser(currentApp, req.user!.email)) {
+    res.status(403).json({ error: 'Only the Team Lead can add team members.' });
+    return;
+  }
+
+  const addRes = addTeamMemberToApplication(currentApp, req.body || {});
+  if (!addRes.ok) {
+    res.status(400).json({ error: addRes.error });
+    return;
+  }
+
+  state.apps[appIdx] = addRes.updatedApp;
+  await syncApplicationMembersInSupabase(addRes.updatedApp);
+  dataStore.logAudit(
+    req.user!.id,
+    'Added team member',
+    `${addRes.updatedApp.ref} · ${addRes.addedMember.email}`
+  );
+
+  const lead = addRes.updatedApp.members.find((m) => m.lead) || addRes.updatedApp.members[0];
+  if (addRes.addedMember.email) {
+    await enqueueNotification({
+      type: 'team_invite',
+      recipient: addRes.addedMember.email,
+      channels: ['email'],
+      payload: {
+        ref: addRes.updatedApp.ref,
+        team: addRes.updatedApp.team,
+        hack: addRes.updatedApp.hack,
+        invitedBy: lead?.name || addRes.updatedApp.team,
+      },
+    });
+    await sendEmail({
+      to: addRes.addedMember.email,
+      subject: `[HiiVE] Team Invitation from ${addRes.updatedApp.team} — ${addRes.updatedApp.ref}`,
+      text: `Dear ${addRes.addedMember.name || 'Participant'},\n\n${lead?.name || 'Your team lead'} has added you to team "${addRes.updatedApp.team}" for ${hackShort(addRes.updatedApp.hack)} (Ref: ${addRes.updatedApp.ref}).\n\nPlease log in or sign up with this email on the Participant Portal and verify from the Dashboard so the team registration can be marked Final Submission.\n\nRegards,\nHiiVE Team`,
+    });
+  }
+
+  res.json({ app: addRes.updatedApp, inviteCompletion: addRes.updatedApp.inviteCompletion });
+});
+
+adminRouter.delete('/apps/:ref/members/:memberIndex', async (req, res) => {
+  const state = dataStore.getState();
+  let appIdx = state.apps.findIndex((a) => a.ref === req.params.ref);
+  if (appIdx === -1) {
+    await dataStore.syncApplicationsFromSupabase();
+    appIdx = state.apps.findIndex((a) => a.ref === req.params.ref);
+  }
+  if (appIdx === -1) {
+    res.status(404).json({ error: 'Application not found' });
+    return;
+  }
+
+  const currentApp = state.apps[appIdx];
+  if (!isTeamLeadUser(currentApp, req.user!.email)) {
+    res.status(403).json({ error: 'Only the Team Lead can remove team members.' });
+    return;
+  }
+
+  const memberIndex = Number(req.params.memberIndex);
+  const removeRes = removeTeamMemberFromApplication(currentApp, memberIndex);
+  if (!removeRes.ok) {
+    res.status(400).json({ error: removeRes.error });
+    return;
+  }
+
+  state.apps[appIdx] = removeRes.updatedApp;
+  await syncApplicationMembersInSupabase(removeRes.updatedApp);
+  dataStore.logAudit(
+    req.user!.id,
+    'Removed team member',
+    `${removeRes.updatedApp.ref} · ${removeRes.removedMember.email}`
+  );
+
+  res.json({ app: removeRes.updatedApp, inviteCompletion: removeRes.updatedApp.inviteCompletion });
 });
 
 // Eligibility screening
@@ -199,6 +370,12 @@ adminRouter.post('/apps/:ref/screen', requirePermission('screen'), async (req, r
   const { status, reason, note } = req.body as { status: 'eligible' | 'ineligible'; reason?: string; note?: string };
   if (!['eligible', 'ineligible'].includes(status)) {
     res.status(400).json({ error: 'Invalid screening status' });
+    return;
+  }
+  if (status === 'eligible' && !isRegistrationComplete(app)) {
+    res.status(400).json({
+      error: 'Application cannot be marked eligible until all team members verify themselves (Final Submission).',
+    });
     return;
   }
   app.status = status;
@@ -247,9 +424,14 @@ adminRouter.post('/apps/bulk-screen', requirePermission('screen'), async (req, r
   }
 
   const updated: string[] = [];
+  const skippedIncomplete: string[] = [];
   for (const ref of refs) {
     const app = state.apps.find((a) => a.ref === ref);
     if (!app) continue;
+    if (status === 'eligible' && !isRegistrationComplete(app)) {
+      skippedIncomplete.push(ref);
+      continue;
+    }
     app.status = status;
     app.screen = {
       by: req.user!.id,
@@ -273,12 +455,20 @@ adminRouter.post('/apps/bulk-screen', requirePermission('screen'), async (req, r
     }
   }
 
+  if (updated.length === 0 && skippedIncomplete.length > 0) {
+    res.status(400).json({
+      error: 'Selected applications cannot be marked eligible until all added team members accept their invite.',
+      skippedIncomplete,
+    });
+    return;
+  }
+
   dataStore.logAudit(
     req.user!.id,
     status === 'eligible' ? 'Bulk marked eligible' : 'Bulk marked not eligible',
     `${updated.length} applications (${updated.join(', ')})`
   );
-  res.json({ updatedCount: updated.length, refs: updated });
+  res.json({ updatedCount: updated.length, refs: updated, skippedIncomplete });
 });
 
 // Jury scoring (draft, submit, recuse)
@@ -352,66 +542,98 @@ adminRouter.post('/apps/:ref/reopen/:uid', requirePermission('viewAll'), (req, r
   res.json({ ok: true });
 });
 
-// Mentor assignment to application
-adminRouter.post('/apps/:ref/mentors', requirePermission('assignMentor'), (req, res) => {
+adminRouter.post('/apps/:ref/mentors', requirePermission('assignMentor'), async (req, res) => {
+  const ref = param(req.params.ref);
+  const mentorId = String(req.body?.mentorId || '').trim();
+  await dataStore.syncApplicationsFromSupabase();
   const state = dataStore.getState();
-  const app = state.apps.find((a) => a.ref === req.params.ref);
-  const mentor = state.mentors.find((m) => m.id === req.body.mentorId);
+  await syncMentorsFromSupabase(state);
+  const app = state.apps.find((a) => a.ref === ref);
+  const mentor = state.mentors.find((m) => m.id === mentorId);
   if (!app || !mentor) {
     res.status(404).json({ error: 'Application or mentor not found' });
     return;
   }
-  if (!app.mentors.some((m) => m.id === mentor.id)) {
-    app.mentors.push({ id: mentor.id, by: req.user!.id, at: new Date().toISOString() });
-    dataStore.logAudit(req.user!.id, 'Assigned mentor', `${app.ref} · ${mentor.name}`);
+  const check = validateMentorAssignment(app, mentor, state.apps);
+  if (!check.ok) {
+    res.status(400).json({ error: check.error });
+    return;
   }
-  res.json({ mentors: app.mentors });
+  try {
+    await persistMentorAssignmentInSupabase(app.ref, mentor.id, req.user!);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to assign mentor' });
+    return;
+  }
+  app.mentors.push({ id: mentor.id, by: req.user!.name || req.user!.id, at: new Date().toISOString() });
+  dataStore.logAudit(req.user!.id, 'Assigned mentor', `${app.ref} · ${mentor.name}`);
+  res.json({ mentors: app.mentors, app });
 });
 
-adminRouter.delete('/apps/:ref/mentors/:mid', requirePermission('assignMentor'), (req, res) => {
+adminRouter.delete('/apps/:ref/mentors/:mid', requirePermission('assignMentor'), async (req, res) => {
+  const ref = param(req.params.ref);
+  const mid = param(req.params.mid);
+  await dataStore.syncApplicationsFromSupabase();
   const state = dataStore.getState();
-  const app = state.apps.find((a) => a.ref === req.params.ref);
+  const app = state.apps.find((a) => a.ref === ref);
   if (!app) {
     res.status(404).json({ error: 'Application not found' });
     return;
   }
-  const mentor = state.mentors.find((m) => m.id === req.params.mid);
-  app.mentors = app.mentors.filter((m) => m.id !== req.params.mid);
-  dataStore.logAudit(req.user!.id, 'Removed mentor', `${app.ref} · ${mentor?.name || req.params.mid}`);
-  res.json({ mentors: app.mentors });
+  try {
+    await removeMentorAssignmentInSupabase(app.ref, mid);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to remove mentor' });
+    return;
+  }
+  const mentor = state.mentors.find((m) => m.id === mid);
+  app.mentors = app.mentors.filter((m) => m.id !== mid);
+  dataStore.logAudit(req.user!.id, 'Removed mentor', `${app.ref} · ${mentor?.name || mid}`);
+  res.json({ mentors: app.mentors, app });
 });
 
-// Log mentoring session (Mentor)
-adminRouter.post('/apps/:ref/sessions', (req, res) => {
+adminRouter.post('/apps/:ref/sessions', async (req, res) => {
   const u = req.user!;
+  const ref = param(req.params.ref);
+  await dataStore.syncApplicationsFromSupabase();
   const state = dataStore.getState();
-  const app = state.apps.find((a) => a.ref === req.params.ref);
+  const app = state.apps.find((a) => a.ref === ref);
   if (!app || !inScope(app, u)) {
     res.status(404).json({ error: 'Team not found or not assigned to you' });
     return;
   }
   const { date, mins, mode, notes, next = '' } = req.body;
   const session = {
-    mid: u.mentorId || u.id,
-    by: u.id,
-    date,
-    mins: Number(mins),
-    mode,
-    notes: String(notes).trim(),
-    next: String(next).trim(),
+    mid: u.mentorId || app.mentors?.[0]?.id || u.id,
+    by: u.name || u.id,
+    date: String(date || new Date().toISOString().slice(0, 10)),
+    mins: Number(mins) || 30,
+    mode: mode === 'inperson' || mode === 'phone' ? mode : ('online' as const),
+    notes: String(notes || '').trim(),
+    next: String(next || '').trim(),
     at: new Date().toISOString(),
   };
+  try {
+    await persistMentoringSessionInSupabase(app.ref, session, u);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to save mentoring session' });
+    return;
+  }
   state.sessions[app.ref] = state.sessions[app.ref] || [];
   state.sessions[app.ref].unshift(session);
   state.sessions[app.ref].sort((x, y) => y.date.localeCompare(x.date));
-  dataStore.logAudit(u.id, 'Logged mentoring session', `${app.ref} · ${mins} min`);
+  dataStore.logAudit(u.id, 'Logged mentoring session', `${app.ref} · ${session.mins} min`);
   res.status(201).json({ sessions: state.sessions[app.ref] });
 });
 
 // Mentor approval / rejection / withdrawal
 adminRouter.post('/mentors/:id/decision', requirePermission('approveMentor'), async (req, res) => {
   const state = dataStore.getState();
-  const m = state.mentors.find((x) => x.id === req.params.id);
+  let m = state.mentors.find((x) => x.id === req.params.id);
+  if (!m) {
+    await syncMentorsFromSupabase(state);
+    m = state.mentors.find((x) => x.id === req.params.id);
+  }
   if (!m) {
     res.status(404).json({ error: 'Mentor not found' });
     return;
@@ -420,22 +642,7 @@ adminRouter.post('/mentors/:id/decision', requirePermission('approveMentor'), as
   if (action === 'approve') {
     m.status = 'approved';
     m.decided = { by: req.user!.id, at: new Date().toISOString() };
-    let acct = state.users.find((x) => x.mentorId === m.id);
-    if (!acct) {
-      acct = {
-        id: 'u' + Date.now().toString(36),
-        name: `${m.sal ? m.sal + ' ' : ''}${m.name}`,
-        email: m.email,
-        role: 'mentor',
-        hacks: [...m.hacks],
-        active: true,
-        mentorId: m.id,
-      };
-      state.users.push(acct);
-    } else {
-      acct.active = true;
-      acct.hacks = [...m.hacks];
-    }
+    linkMentorAccount(state.users, m);
     dataStore.logAudit(req.user!.id, 'Approved mentor', `${m.ref} · ${m.name}`);
   } else if (action === 'reject') {
     m.status = 'rejected';
@@ -444,15 +651,104 @@ adminRouter.post('/mentors/:id/decision', requirePermission('approveMentor'), as
   } else if (action === 'withdraw') {
     m.status = 'pending';
     delete m.decided;
-    const acct = state.users.find((x) => x.mentorId === m.id);
+    const acct = state.users.find((x) => x.mentorId === m.id || x.email.toLowerCase() === m.email.toLowerCase());
     if (acct) acct.active = false;
     dataStore.logAudit(req.user!.id, 'Withdrew mentor approval', `${m.ref} · ${m.name}`);
   }
-  const sb = getSupabaseAdmin();
-  if (sb) {
-    await sb.from('mentors').update({ status: m.status }).eq('id', m.id);
-  }
+  await persistMentorDecisionInSupabase(m);
   res.json({ mentor: m });
+});
+
+adminRouter.post('/mentor-profile', async (req, res) => {
+  const u = req.user!;
+  if (u.role !== 'mentor') {
+    res.status(403).json({ error: 'Only mentors can submit mentor profile applications' });
+    return;
+  }
+  const state = dataStore.getState();
+  await syncMentorsFromSupabase(state);
+  const existing = state.mentors.find(
+    (m) => (u.mentorId && m.id === u.mentorId) || m.email.toLowerCase() === u.email.toLowerCase()
+  );
+  if (existing && existing.status === 'approved') {
+    res.status(409).json({ error: 'Verified mentors can only update allowed profile fields.' });
+    return;
+  }
+  if (existing && existing.status === 'pending') {
+    res.status(409).json({ error: 'Your mentor application is already submitted and pending review.' });
+    return;
+  }
+
+  const candidate = buildMentorRecordFromPayload((req.body || {}) as Record<string, unknown>, {
+    id: existing?.id,
+    ref: existing?.ref,
+    email: u.email,
+    name: u.name,
+    at: existing?.at,
+  });
+
+  try {
+    const saved = await upsertMentorInSupabase(candidate);
+    const idx = state.mentors.findIndex(
+      (m) => m.id === saved.id || m.email.toLowerCase() === saved.email.toLowerCase()
+    );
+    if (idx >= 0) state.mentors[idx] = saved;
+    else state.mentors.unshift(saved);
+    u.mentorId = saved.id;
+    const stateUser = state.users.find((x) => x.id === u.id);
+    if (stateUser) stateUser.mentorId = saved.id;
+    dataStore.logAudit(u.id, 'Submitted mentor application', `${saved.ref} · ${saved.name}`);
+    res.status(201).json({ mentor: saved });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to save mentor application' });
+  }
+});
+
+adminRouter.patch('/mentor-profile', async (req, res) => {
+  const u = req.user!;
+  if (u.role !== 'mentor') {
+    res.status(403).json({ error: 'Only mentors can update mentor profile fields' });
+    return;
+  }
+  const state = dataStore.getState();
+  await syncMentorsFromSupabase(state);
+  const existing = state.mentors.find(
+    (m) => (u.mentorId && m.id === u.mentorId) || m.email.toLowerCase() === u.email.toLowerCase()
+  );
+  if (!existing) {
+    res.status(404).json({ error: 'Mentor application not found' });
+    return;
+  }
+  if (existing.status !== 'approved') {
+    res.status(403).json({ error: 'Only verified mentors can update allowed profile fields' });
+    return;
+  }
+
+  const patch = sanitizeVerifiedMentorPatch((req.body || {}) as Record<string, unknown>);
+  if (!patch.mobile || !/^\d{10}$/.test(patch.mobile)) {
+    res.status(400).json({ error: 'Enter a valid 10-digit mobile number' });
+    return;
+  }
+  if (!patch.state || !patch.city) {
+    res.status(400).json({ error: 'State and city are required' });
+    return;
+  }
+  if (!patch.areas?.length || !patch.langs?.length) {
+    res.status(400).json({ error: 'Expertise areas and languages cannot be empty' });
+    return;
+  }
+
+  try {
+    const updated = await updateVerifiedMentorInSupabase(existing, patch);
+    const idx = state.mentors.findIndex(
+      (m) => m.id === updated.id || m.email.toLowerCase() === updated.email.toLowerCase()
+    );
+    if (idx >= 0) state.mentors[idx] = updated;
+    dataStore.logAudit(u.id, 'Updated mentor personal details', `${updated.ref} · ${updated.name}`);
+    res.json({ mentor: updated });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to update mentor details' });
+  }
 });
 
 // Evaluation scheduling & notifications

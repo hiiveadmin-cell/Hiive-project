@@ -12,6 +12,9 @@ import {
 import { useApp } from '../../context/AppContext';
 import { AdminShell } from './AdminShell';
 import { Ic } from '../../components/Icons';
+import { MentorTeamsView } from '../../components/MentorTeamsView';
+import { ParticipantDashboardView } from '../../components/ParticipantDashboardView';
+import { getPortalBasePrefix } from '../../lib/portalRoutes';
 import { AnimatedBar, AnimatedCounter, PageTransition, StaggerCard, StaggerGrid } from '../../components/MotionPrimitives';
 
 const LEGRAND_ID = 'biodegradable-packaging';
@@ -22,6 +25,25 @@ export function AdminDashboardPage() {
     void refreshAdminState();
   }, [refreshAdminState]);
   if (!user) return null;
+
+  if (user.role === 'participant') {
+    return (
+      <AdminShell title="Dashboard">
+        <ParticipantDashboardView />
+      </AdminShell>
+    );
+  }
+
+  if (user.role === 'mentor') {
+    const mentorApps = adm.apps.filter((a) => inScope(a, user));
+    return (
+      <AdminShell title="Dashboard">
+        <MentorTeamsView scopedApps={mentorApps} />
+      </AdminShell>
+    );
+  }
+
+  const portalBase = getPortalBasePrefix(user.role);
 
   const scopedApps = adm.apps.filter((a) => a.hack === LEGRAND_ID && inScope(a, user));
   const toScreenApps = scopedApps.filter((a) => a.status === 'submitted');
@@ -130,7 +152,7 @@ export function AdminDashboardPage() {
                 <Ic name="file" size={16} />{' '}
                 <strong>{awaitingScreen} team registration(s)</strong> in{' '}
                 <em>Registered · to screen</em> waiting for Gate 0 review.{' '}
-                <Link to="/admin/applications">Review & screen →</Link>
+                <Link to={`${portalBase}/applications`}>Review & screen →</Link>
               </span>
             </div>
           )}
@@ -141,7 +163,7 @@ export function AdminDashboardPage() {
                 <Ic name="shield" size={16} />{' '}
                 <strong>Possible duplicate alert:</strong> {duplicateApps.length} application(s) share an
                 email or lead mobile number.{' '}
-                <Link to="/admin/applications">Inspect duplicates →</Link>
+                <Link to={`${portalBase}/applications`}>Inspect duplicates →</Link>
               </span>
             </div>
           )}
@@ -152,7 +174,7 @@ export function AdminDashboardPage() {
                 <Ic name="target" size={16} />{' '}
                 <strong>Needs third reviewer:</strong> {spreadAlertApps.length} team(s) have a &gt;15
                 point spread between jurors.{' '}
-                <Link to="/admin/results">Open Shortlist & results →</Link>
+                <Link to={`${portalBase}/results`}>Open Shortlist & results →</Link>
               </span>
             </div>
           )}
@@ -163,7 +185,7 @@ export function AdminDashboardPage() {
                 <Ic name="calendar" size={16} />{' '}
                 <strong>{hackShort(LEGRAND_ID)}:</strong> {lgSharedCount} of {lgJuryUsers.length}{' '}
                 jury members have shared availability for {lgEval.round}.{' '}
-                <Link to="/admin/schedule">Open evaluation schedule →</Link>
+                <Link to={`${portalBase}/schedule`}>Open evaluation schedule →</Link>
               </span>
             </div>
           )}
@@ -172,7 +194,7 @@ export function AdminDashboardPage() {
             <div className="adm-banner warn">
               <span>
                 <Ic name="bulb" size={16} /> <strong>{pendingMentors} mentor applications</strong> waiting for
-                review. <Link to="/admin/mentors">Review mentors →</Link>
+                review. <Link to={`${portalBase}/mentors`}>Review mentors →</Link>
               </span>
             </div>
           )}
@@ -267,16 +289,22 @@ export function AdminDashboardPage() {
                 </div>
 
                 <div className="hcard-act" style={{ marginTop: 14 }}>
-                  <Link to={`/admin/applications?hack=${h.id}`} className="btn btn-p btn-sm">
-                    <Ic name="file" size={14} /> Applications ({hApps.length})
-                  </Link>
+                  {user.role === 'partner' ? (
+                    <Link to={`${portalBase}/mentors`} className="btn btn-p btn-sm">
+                      <Ic name="bulb" size={14} /> Mentors ({adm.mentors.length})
+                    </Link>
+                  ) : (
+                    <Link to={`${portalBase}/applications?hack=${h.id}`} className="btn btn-p btn-sm">
+                      <Ic name="file" size={14} /> Applications ({hApps.length})
+                    </Link>
+                  )}
                   {can('shortlist', user) && (
-                    <Link to={`/admin/results?hack=${h.id}`} className="btn btn-s btn-sm">
+                    <Link to={`${portalBase}/results?hack=${h.id}`} className="btn btn-s btn-sm">
                       <Ic name="trophy" size={14} /> Shortlist & results
                     </Link>
                   )}
                   {can('schedule', user) && (
-                    <Link to="/admin/schedule" className="btn btn-s btn-sm">
+                    <Link to={`${portalBase}/schedule`} className="btn btn-s btn-sm">
                       <Ic name="calendar" size={14} /> Evaluation schedule
                     </Link>
                   )}
@@ -294,15 +322,17 @@ export function AdminDashboardPage() {
               {isAdminCoordinator ? 'Gate 0 screening queue' : 'Your scoring queue'}
             </h3>
             <div className="adm-queue">
-              {queueApps.length === 0 ? (
+              {queueApps.length === 0 || user.role === 'partner' ? (
                 <p className="muted">
-                  {isAdminCoordinator
-                    ? 'All submitted applications have been screened.'
-                    : 'You have scored every eligible application in scope.'}
+                  {user.role === 'partner'
+                    ? 'Use the Mentors directory to review mentors in your scope.'
+                    : isAdminCoordinator
+                      ? 'All submitted applications have been screened.'
+                      : 'You have scored every eligible application in scope.'}
                 </p>
               ) : (
                 queueApps.map((a) => (
-                  <Link key={a.ref} to={`/admin/applications/${a.ref}`} className="adm-qitem">
+                  <Link key={a.ref} to={`${portalBase}/applications/${a.ref}`} className="adm-qitem">
                     <strong>{a.team}</strong>
                     <p>{a.title}</p>
                     <span>
@@ -346,7 +376,7 @@ export function AdminDashboardPage() {
           <div className="adm-panel" style={{ marginTop: 18 }}>
             <div className="adm-hcard-top">
               <h3><Ic name="clock" size={16} /> Recent activity</h3>
-              <Link to="/admin/audit">Full audit log →</Link>
+              <Link to={`${portalBase}/audit`}>Full audit log →</Link>
             </div>
             <div className="adm-act-list">
               {adm.audit.slice(0, 5).map((e, i) => (

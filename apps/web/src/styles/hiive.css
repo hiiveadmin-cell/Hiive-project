@@ -1,3 +1,7 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
 :root {
   --honey: #F2A007;
   --honey-2: #FFC83D;

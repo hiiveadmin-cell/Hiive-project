@@ -1,25 +1,39 @@
 import React, { useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { ROLES, can, hackShort } from '@hiive/shared';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { ROLES, hackShort } from '@hiive/shared';
 import { useApp } from '../../context/AppContext';
-import { HiiveMark, Ic } from '../../components/Icons';
+import { Ic } from '../../components/Icons';
+import { LOGIN_PATH } from '../../lib/authPaths';
+import { PortalSidebar } from '../../components/PortalSidebar';
+import { UnauthorizedPathPage } from '../public/UnauthorizedPathPage';
+import {
+  getPortalSidebar,
+  isMentorAccountVerified,
+  isRouteAllowedForPortal,
+} from '../../lib/portalSidebars';
 
-interface NavItem {
-  to: string;
-  label: string;
-  icon: string;
-  show: boolean;
-}
-
-export function AdminShell({ title, children }: { title: string; children: React.ReactNode }) {
-  const { user, signOut } = useApp();
+export function AdminShell({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  const { user, adm, signOut } = useApp();
   const loc = useLocation();
   const nav = useNavigate();
   const [sbOpen, setSbOpen] = useState(false);
 
   if (!user) {
-    return <Navigate to="/admin/login" replace />;
+    return <UnauthorizedPathPage requestedPath={loc.pathname} />;
   }
+
+  const isMentorVerified = isMentorAccountVerified(user, adm.mentors);
+  if (!isRouteAllowedForPortal(loc.pathname, user, isMentorVerified)) {
+    return <UnauthorizedPathPage requestedPath={loc.pathname} />;
+  }
+
+  const sidebarConfig = getPortalSidebar(user, isMentorVerified);
 
   const initials = user.name
     .split(/\s+/)
@@ -33,74 +47,13 @@ export function AdminShell({ title, children }: { title: string; children: React
   const isAdmin = user.role === 'admin' || user.role === 'superadmin';
   const isPartner = user.role === 'partner';
 
-  const navItems: NavItem[] = isPartner
-    ? [
-        { to: '/partner/dashboard', label: 'Overview', icon: 'chart', show: true },
-        { to: '/partner/mentors', label: 'Mentors', icon: 'bulb', show: true },
-        { to: '/partner/jury', label: 'Jury', icon: 'users', show: true },
-      ]
-    : [
-        { to: '/admin/dashboard', label: 'Dashboard', icon: 'chart', show: true },
-        {
-          to: '/admin/applications',
-          label: user.role === 'mentor' ? 'My teams' : 'Applications',
-          icon: 'file',
-          show: user.role !== 'partner',
-        },
-        { to: '/admin/mentors', label: 'Mentors', icon: 'bulb', show: can('mentors', user) },
-        { to: '/admin/partners', label: 'Partners', icon: 'globe', show: isAdmin },
-        {
-          to: '/admin/schedule',
-          label: 'Evaluation schedule',
-          icon: 'calendar',
-          show: can('schedule', user) || can('availability', user),
-        },
-        {
-          to: '/admin/results',
-          label: 'Shortlist & results',
-          icon: 'trophy',
-          show: can('shortlist', user) || user.role === 'jury',
-        },
-        { to: '/admin/team', label: 'Team & access', icon: 'users', show: can('team', user) },
-        { to: '/admin/audit', label: 'Audit log', icon: 'shield', show: can('audit', user) },
-      ];
-
-  const isNavActive = (to: string) =>
-    loc.pathname === to || (to === '/admin/applications' && loc.pathname.startsWith('/admin/applications/'));
-
   return (
     <div className="adm-shell">
-      <aside className={`adm-sb${sbOpen ? ' open' : ''}`}>
-        <div className="adm-sb-top">
-          <Link to="/" className="adm-brand-pill" aria-label="HiiVE — Home" style={{ textDecoration: 'none' }}>
-            <HiiveMark compact />
-          </Link>
-          <div className="adm-console-lbl">{isPartner ? 'Partner console' : 'Admin console'}</div>
-        </div>
-
-        <nav className="adm-nav" aria-label="Console navigation">
-          {navItems
-            .filter((n) => n.show)
-            .map((item) => (
-              <Link
-                key={item.to}
-                to={item.to}
-                className={`adm-nav-item${isNavActive(item.to) ? ' act' : ''}`}
-                onClick={() => setSbOpen(false)}
-              >
-                <Ic name={item.icon} size={17} />
-                <span>{item.label}</span>
-              </Link>
-            ))}
-        </nav>
-
-        <div className="adm-sb-btm">
-          <Link to="/" className="adm-pub-link">
-            <Ic name="globe" size={15} /> <span>View public site</span>
-          </Link>
-          <p className="adm-timeout-note">Signed-in sessions end after 30 minutes without activity.</p>
-        </div>
-      </aside>
+      <PortalSidebar
+        config={sidebarConfig}
+        open={sbOpen}
+        onClose={() => setSbOpen(false)}
+      />
 
       <div className="adm-main">
         <header className="adm-bar">
@@ -127,7 +80,7 @@ export function AdminShell({ title, children }: { title: string; children: React
               className="btn btn-s btn-sm"
               onClick={() => {
                 signOut();
-                nav('/admin/login');
+                nav(LOGIN_PATH);
               }}
             >
               Sign out

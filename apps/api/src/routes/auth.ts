@@ -44,7 +44,7 @@ async function findOrHydrateUser(identifier: string, password: string): Promise<
   if (!user && sb) {
     const { data: prof } = await sb
       .from('profiles')
-      .select('legacy_id, full_name, email, role, partner_category, hackathon_scope, active')
+      .select('legacy_id, full_name, email, role, partner_category, hackathon_scope, mentor_id, active')
       .or(`email.eq.${clean},legacy_id.eq.${clean}`)
       .maybeSingle();
 
@@ -57,6 +57,7 @@ async function findOrHydrateUser(identifier: string, password: string): Promise<
         ...(prof.partner_category ? { partnerCategory: prof.partner_category as PartnerSignupCategory } : {}),
         hacks: Array.isArray(prof.hackathon_scope) && prof.hackathon_scope.length ? prof.hackathon_scope : ['biodegradable-packaging'],
         active: prof.active !== false,
+        ...(prof.mentor_id ? { mentorId: String(prof.mentor_id) } : {}),
       };
       dataStore.getState().users.push(user);
     }

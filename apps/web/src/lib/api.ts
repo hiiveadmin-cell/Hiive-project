@@ -1,25 +1,18 @@
+import { notifyUnauthorizedApiResponse } from './sessionGuard';
+import { readPersistedApiToken, writePersistedApiToken } from './sessionPersistence';
+
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') || '';
-const TOKEN_KEY = 'hiive-api-token';
 
 export function hasApiBackend(): boolean {
   return Boolean(API_BASE);
 }
 
 export function getApiToken(): string | null {
-  try {
-    return sessionStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
+  return readPersistedApiToken();
 }
 
 export function setApiToken(token: string | null): void {
-  try {
-    if (token) sessionStorage.setItem(TOKEN_KEY, token);
-    else sessionStorage.removeItem(TOKEN_KEY);
-  } catch {
-    // ignore storage errors
-  }
+  writePersistedApiToken(token);
 }
 
 export async function apiFetch<T>(
@@ -41,6 +34,7 @@ export async function apiFetch<T>(
     const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
     const json = (await res.json().catch(() => ({}))) as { error?: string } & T;
     if (!res.ok) {
+      notifyUnauthorizedApiResponse(path, res.status);
       return { ok: false, status: res.status, error: json.error || `Request failed (${res.status})` };
     }
     return { ok: true, data: json };

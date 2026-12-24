@@ -1,9 +1,11 @@
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AnimatePresence, MotionConfig } from 'framer-motion';
 import type { UserRole } from '@hiive/shared';
 import { AppProvider } from './context/AppContext';
+import { LegacyHashRedirect } from './components/LegacyHashRedirect';
 import { PublicLayout } from './components/PublicLayout';
 import { RequireRole, RoleHome } from './components/RequireRole';
+import { LOGIN_PATH } from './lib/authPaths';
 import { HomePage } from './pages/public/HomePage';
 import { DomainPage } from './pages/public/DomainPage';
 import { AboutPage } from './pages/public/AboutPage';
@@ -21,16 +23,21 @@ import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { ApplicationsPage } from './pages/admin/ApplicationsPage';
 import { ApplicationDetailPage } from './pages/admin/ApplicationDetailPage';
 import { MentorsPage } from './pages/admin/MentorsPage';
+import { MentorProfilePage } from './pages/admin/MentorProfilePage';
+import { MentorPersonalDetailsPage } from './pages/admin/MentorPersonalDetailsPage';
+import { ParticipantHackathonsPage } from './pages/admin/ParticipantHackathonsPage';
+import { ParticipantMentorPage } from './pages/admin/ParticipantMentorPage';
+import { ParticipantPersonalDetailPage } from './pages/admin/ParticipantPersonalDetailPage';
 import { AdminPartnersPage } from './pages/admin/AdminPartnersPage';
 import { SchedulePage } from './pages/admin/SchedulePage';
 import { ResultsPage } from './pages/admin/ResultsPage';
 import { TeamAccessPage } from './pages/admin/TeamAccessPage';
 import { AuditLogPage } from './pages/admin/AuditLogPage';
+import { UnauthorizedPathPage } from './pages/public/UnauthorizedPathPage';
 import { ParticipantDashboardPage } from './pages/participant/ParticipantDashboardPage';
 import { PartnerDashboardPage } from './pages/partner/PartnerDashboardPage';
 
 const ADMINS: UserRole[] = ['superadmin', 'admin'];
-const REVIEWERS: UserRole[] = ['superadmin', 'admin', 'jury', 'partner'];
 
 const guard = (allow: UserRole[], page: React.ReactNode) => (
   <RequireRole allow={allow}>{page}</RequireRole>
@@ -44,10 +51,10 @@ export function App() {
   return (
     <MotionConfig reducedMotion="user">
       <AppProvider>
-        <HashRouter>
+        <BrowserRouter>
+          <LegacyHashRedirect />
           <AnimatePresence mode="wait">
             <Routes>
-              {/* Public Routes */}
               <Route path="/" element={<WithPublic element={<HomePage />} />} />
               <Route path="/about" element={<WithPublic element={<AboutPage />} />} />
               <Route path="/domains/:key" element={<WithPublic element={<DomainPage />} />} />
@@ -57,7 +64,6 @@ export function App() {
               <Route path="/visit" element={<WithPublic element={<VisitPage />} />} />
               <Route path="/grievance" element={<WithPublic element={<GrievancePage />} />} />
 
-              {/* Hackathons & Guide */}
               <Route path="/hackathons" element={<WithPublic element={<HackathonPage />} />} />
               <Route path="/hackathons/results" element={<WithPublic element={<HackathonPage defaultTab="results" />} />} />
               <Route path="/hackathons/biodegradable-packaging/guide" element={<WithPublic element={<ParticipantGuidePage />} />} />
@@ -65,22 +71,46 @@ export function App() {
               <Route path="/hackathons/:id/:tab" element={<WithPublic element={<HackathonPage />} />} />
               <Route path="/hackathons/:id" element={<WithPublic element={<HackathonPage />} />} />
 
-              {/* Login / Signup */}
-              <Route path="/admin/login" element={<AdminLoginPage />} />
+              <Route path={LOGIN_PATH} element={<AdminLoginPage />} />
+              <Route path="/admin/login" element={<Navigate to={LOGIN_PATH} replace />} />
               <Route path="/admin/signup" element={<AdminSignupPage />} />
               <Route path="/dashboard" element={<RoleHome />} />
-              <Route path="/admin" element={<RoleHome />} />
 
-              {/* Protected Routes */}
+              <Route path="/participant" element={<Navigate to="/participant/dashboard" replace />} />
+              <Route path="/participant/dashboard" element={guard(['participant'], <AdminDashboardPage />)} />
+              <Route path="/participant/hackathons" element={guard(['participant'], <ParticipantHackathonsPage />)} />
+              <Route path="/participant/mentor" element={guard(['participant'], <ParticipantMentorPage />)} />
+              <Route path="/participant/personal-detail" element={guard(['participant'], <ParticipantPersonalDetailPage />)} />
+
+              <Route path="/mentor" element={<Navigate to="/mentor/dashboard" replace />} />
+              <Route path="/mentor/dashboard" element={guard(['mentor'], <AdminDashboardPage />)} />
+              <Route path="/mentor/applications" element={guard(['mentor'], <ApplicationsPage />)} />
+              <Route path="/mentor/applications/:ref" element={guard(['mentor'], <ApplicationDetailPage />)} />
+              <Route path="/mentor/personal-details" element={guard(['mentor'], <MentorPersonalDetailsPage />)} />
+
+              <Route path="/jury" element={<Navigate to="/jury/dashboard" replace />} />
+              <Route path="/jury/dashboard" element={guard(['jury'], <AdminDashboardPage />)} />
+              <Route path="/jury/applications" element={guard(['jury'], <ApplicationsPage />)} />
+              <Route path="/jury/applications/:ref" element={guard(['jury'], <ApplicationDetailPage />)} />
+              <Route path="/jury/schedule" element={guard(['jury'], <SchedulePage />)} />
+              <Route path="/jury/results" element={guard(['jury'], <ResultsPage />)} />
+
+              <Route path="/partner" element={<Navigate to="/partner/dashboard" replace />} />
+              <Route path="/partner/dashboard" element={guard(['partner'], <AdminDashboardPage />)} />
+              <Route path="/partner/mentors" element={guard(['partner'], <MentorsPage />)} />
+              <Route path="/partner/mentors/:id" element={guard(['partner'], <MentorProfilePage />)} />
+
+              <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
               <Route path="/admin/dashboard" element={guard(ADMINS, <AdminDashboardPage />)} />
-              <Route path="/admin/applications" element={guard(REVIEWERS, <ApplicationsPage />)} />
-              <Route path="/admin/applications/:ref" element={guard(REVIEWERS, <ApplicationDetailPage />)} />
+              <Route path="/admin/applications" element={guard(ADMINS, <ApplicationsPage />)} />
+              <Route path="/admin/applications/:ref" element={guard(ADMINS, <ApplicationDetailPage />)} />
               <Route path="/admin/mentors" element={guard(ADMINS, <MentorsPage />)} />
-              <Route path="/admin/partners" element={guard(ADMINS, <AdminPartnersPage />)} />
-              <Route path="/admin/schedule" element={guard([...ADMINS, 'jury'], <SchedulePage />)} />
-              <Route path="/admin/results" element={guard(REVIEWERS, <ResultsPage />)} />
-              <Route path="/admin/team" element={guard(ADMINS, <TeamAccessPage />)} />
+              <Route path="/admin/mentors/:id" element={guard(ADMINS, <MentorProfilePage />)} />
+              <Route path="/admin/schedule" element={guard(ADMINS, <SchedulePage />)} />
+              <Route path="/admin/results" element={guard(ADMINS, <ResultsPage />)} />
+              <Route path="/admin/team" element={guard(['superadmin'], <TeamAccessPage />)} />
               <Route path="/admin/audit" element={guard(ADMINS, <AuditLogPage />)} />
+              <Route path="/admin/partners" element={guard(ADMINS, <AdminPartnersPage />)} />
 
               <Route path="/jury/dashboard" element={guard(['jury'], <AdminDashboardPage />)} />
               <Route path="/partner/dashboard" element={guard(['partner'], <PartnerDashboardPage defaultTab="overview" />)} />
@@ -88,11 +118,22 @@ export function App() {
               <Route path="/partner/jury" element={guard(['partner'], <PartnerDashboardPage defaultTab="jury" />)} />
               <Route path="/mentor/dashboard" element={guard(['mentor'], <AdminDashboardPage />)} />
               <Route path="/participant/dashboard" element={guard(['participant'], <ParticipantDashboardPage />)} />
+              <Route path="/participant/*" element={<UnauthorizedPathPage />} />
+              <Route path="/mentor/*" element={<UnauthorizedPathPage />} />
+              <Route path="/jury/*" element={<UnauthorizedPathPage />} />
+              <Route path="/partner/*" element={<UnauthorizedPathPage />} />
+              <Route path="/admin/*" element={<UnauthorizedPathPage />} />
+              <Route path="*" element={<UnauthorizedPathPage />} />
+              {/* <Route path="/admin/schedule" element={guard([...ADMINS, 'jury'], <SchedulePage />)} />
+              <Route path="/admin/results" element={guard(REVIEWERS, <ResultsPage />)} />
+              <Route path="/admin/team" element={guard(ADMINS, <TeamAccessPage />)} />
+              <Route path="/admin/audit" element={guard(ADMINS, <AuditLogPage />)} /> */}
+
 
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </AnimatePresence>
-        </HashRouter>
+        </BrowserRouter>
       </AppProvider>
     </MotionConfig>
   );

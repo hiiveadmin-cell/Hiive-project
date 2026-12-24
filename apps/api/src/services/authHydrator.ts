@@ -1,0 +1,96 @@
+import type { AdminUser, PartnerSignupCategory, UserRole } from '@hiive/shared';
+import { getSupabaseAdmin } from '../config/supabase.js';
+import { dataStore } from './dataStore.js';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export async function resolveActiveUserForToken(uid: string): Promise<AdminUser | null> {
+  const stateUsers = dataStore.getState().users;
+  const existing = stateUsers.find((u) => u.id === uid);
+  if (existing) {
+    return existing.active ? existing : null;
+  }
+
+  const sb = getSupabaseAdmin();
+  if (!sb) return null;
+
+  try {
+    const orFilter = UUID_RE.test(uid)
+      ? `legacy_id.eq.${uid},auth_user_id.eq.${uid},id.eq.${uid}`
+      : `legacy_id.eq.${uid}`;
+
+    const { data: prof } = await sb
+      .from('profiles')
+      .select('legacy_id, full_name, email, role, partner_category, hackathon_scope, mentor_id, active')
+      .or(orFilter)
+      .maybeSingle();
+
+    if (prof) {
+      if (prof.active === false) return null;
+      const role = prof.role as UserRole;
+      const hydrated: AdminUser = {
+        id: uid,
+        name: String(prof.full_name || prof.email || uid),
+        email: String(prof.email || ''),
+        role,
+        hacks:
+          Array.isArray(prof.hackathon_scope) && prof.hackathon_scope.length
+            ? (prof.hackathon_scope as string[])
+            : role === 'admin' || role === 'superadmin'
+              ? ['*']
+              : ['biodegradable-packaging'],
+        active: true,
+        ...(prof.partner_category ? { partnerCategory: prof.partner_category as PartnerSignupCategory } : {}),
+        ...(prof.mentor_id ? { mentorId: String(prof.mentor_id) } : {}),
+      };
+      if (!stateUsers.some((u) => u.id === hydrated.id)) {
+        stateUsers.push(hydrated);
+      }
+      return hydrated;
+    }
+
+    const { data: sp } = await sb.from('site_partners').select('id, name').eq('id', uid).maybeSingle();
+    if (sp) {
+      const partner: AdminUser = {
+        id: uid,
+        name: String(sp.name),
+        email: uid + '@partner.hiive',
+        role: 'partner',
+        hacks: ['biodegradable-packaging'],
+        active: true,
+      };
+      stateUsers.push(partner);
+      return partner;
+    }
+
+    if (UUID_RE.test(uid)) {
+      const { data, error } = await sb.auth.admin.getUserById(uid);
+      if (!error && data?.user) {
+        const meta = data.user.user_metadata as
+          | { name?: string; role?: UserRole }
+          | undefined;
+        const role: UserRole = meta?.role || 'participant';
+        const email = data.user.email || '';
+        const hydrated: AdminUser = {
+          id: uid,
+          name: meta?.name || email.split('@')[0] || uid,
+          email,
+          role,
+          hacks:
+            role === 'admin' || role === 'superadmin'
+              ? ['*']
+              : ['biodegradable-packaging'],
+          active: true,
+        };
+        if (!stateUsers.some((u) => u.id === hydrated.id)) {
+          stateUsers.push(hydrated);
+        }
+        return hydrated;
+      }
+    }
+  } catch (err) {
+    console.error('[authHydrator] Failed to hydrate user for token:', err);
+  }
+
+  return null;
+}

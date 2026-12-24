@@ -3,7 +3,7 @@ import { Redis } from 'ioredis';
 import { env } from '../config/env.js';
 
 export interface NotificationJob {
-  type: 'registration_ack' | 'mentor_ack' | 'visit_pass' | 'grievance_ticket' | 'eval_slots' | 'otp_sms';
+  type: 'registration_ack' | 'mentor_ack' | 'visit_pass' | 'grievance_ticket' | 'eval_slots' | 'otp_sms' | 'team_invite' | 'team_invite_response';
   recipient: string;
   channels: Array<'email' | 'sms' | 'whatsapp'>;
   payload: Record<string, unknown>;

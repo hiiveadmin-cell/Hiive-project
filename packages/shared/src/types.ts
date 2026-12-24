@@ -47,6 +47,8 @@ export interface JuryMemberRecord {
   createdAt: string;
 }
 
+export type InviteStatus = 'accepted' | 'pending' | 'declined';
+
 export interface TeamMember {
   name: string;
   email: string;
@@ -60,6 +62,8 @@ export interface TeamMember {
   idt: string;
   idf: string;
   addr: string;
+  inviteStatus?: InviteStatus;
+  inviteRespondedAt?: string;
 }
 
 export interface PreviousWorkItem {
@@ -112,6 +116,7 @@ export interface ApplicationRecord {
   mentorPref?: string[];
   mentors: AssignedMentorRef[];
   status: AppStatus;
+  inviteCompletion?: 'pending' | 'complete';
   screen: ScreenDecision | null;
 }
 
@@ -200,6 +205,31 @@ export interface MentoringSession {
   at: string;
 }
 
+export interface MentorMeeting {
+  id: string;
+  ref: string;
+  mid: string;
+  by: string;
+  byName: string;
+  title: string;
+  meetLink: string;
+  scheduledAt: string;
+  durationMins: number;
+  agenda: string;
+  status: 'scheduled' | 'completed' | 'cancelled';
+  createdAt: string;
+}
+
+export interface MentorChatMessage {
+  id: string;
+  ref: string;
+  senderId: string;
+  senderName: string;
+  senderRole: UserRole;
+  message: string;
+  createdAt: string;
+}
+
 export interface EvalSession {
   id: string;
   slot: string;
@@ -276,6 +306,8 @@ export interface AdminState {
   mentors: MentorRecord[];
   juries?: JuryMemberRecord[];
   sessions: Record<string, MentoringSession[]>;
+  meetings?: Record<string, MentorMeeting[]>;
+  mentorChats?: Record<string, MentorChatMessage[]>;
   users: AdminUser[];
   results: Record<string, HackathonResult>;
   audit: AuditEntry[];

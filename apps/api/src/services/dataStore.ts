@@ -1,12 +1,15 @@
 import {
   ADM_IDLE_MS,
   createSeedState,
+  isRegistrationComplete,
   type AdminState,
   type AdminUser,
   type ApplicationRecord,
   type AppStatus,
+  type InviteStatus,
 } from '@hiive/shared';
 import { getSupabaseAdmin } from '../config/supabase.js';
+import { loadMentorAssignmentsByRef } from './mentorAssignmentStore.js';
 
 // In DEMO_MODE (or before Supabase credentials are supplied), the API runs against
 // the deterministic seed store and logs every mutation to the immutable audit trail.
@@ -89,42 +92,57 @@ class DataStore {
   async saveApplicationToSupabase(app: ApplicationRecord, idempotencyKey?: string): Promise<void> {
     const sb = getSupabaseAdmin();
     if (!sb) return;
-    const { data: inserted, error } = await sb
+    const basePayload = {
+      ref_code: app.ref,
+      hackathon_id: app.hack,
+      ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
+      team_name: app.team,
+      idea_title: app.title,
+      category: app.cat,
+      state: app.state,
+      district: app.dist,
+      city: app.city,
+      pincode: app.pin,
+      stage: app.stage,
+      domain_label: app.dom,
+      problem_statement: app.prob,
+      proposed_solution: app.sol,
+      technology_approach: app.tech || '',
+      production_support: app.prod || '',
+      production_details: app.prodDet || '',
+      previous_work: app.pw || [],
+      previous_work_files: app.pwFiles || [],
+      deck_meta: app.deck || {},
+      video_meta: app.video || {},
+      answers: app.answers || [],
+      citizenship_declared: Boolean(app.citizen),
+      mentor_mode: app.mentorMode || 'assign',
+      status: app.status,
+      is_sample: Boolean(app.sample),
+      submitted_at: app.submitted || new Date().toISOString(),
+    };
+
+    let { data: inserted, error } = await sb
       .from('applications')
       .upsert(
         {
-          ref_code: app.ref,
-          hackathon_id: app.hack,
-          ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
-          team_name: app.team,
-          idea_title: app.title,
-          category: app.cat,
-          state: app.state,
-          district: app.dist,
-          city: app.city,
-          pincode: app.pin,
-          stage: app.stage,
-          domain_label: app.dom,
-          problem_statement: app.prob,
-          proposed_solution: app.sol,
-          technology_approach: app.tech || '',
-          production_support: app.prod || '',
-          production_details: app.prodDet || '',
-          previous_work: app.pw || [],
-          previous_work_files: app.pwFiles || [],
-          deck_meta: app.deck || {},
-          video_meta: app.video || {},
-          answers: app.answers || [],
-          citizenship_declared: Boolean(app.citizen),
-          mentor_mode: app.mentorMode || 'assign',
-          status: app.status,
-          is_sample: Boolean(app.sample),
-          submitted_at: app.submitted || new Date().toISOString(),
+          ...basePayload,
+          registration_complete: app.inviteCompletion !== 'pending',
         },
         { onConflict: 'ref_code' }
       )
       .select('id')
       .single();
+
+    if (error?.code === '42703') {
+      const retry = await sb
+        .from('applications')
+        .upsert(basePayload, { onConflict: 'ref_code' })
+        .select('id')
+        .single();
+      inserted = retry.data;
+      error = retry.error;
+    }
 
     if (error || !inserted?.id) {
       console.error('[dataStore] Failed to persist application to Supabase:', error);
@@ -132,24 +150,35 @@ class DataStore {
     }
 
     if (app.members?.length) {
-      const { error: memberError } = await sb.from('team_members').insert(
+      const baseMembers = app.members.map((m, idx) => ({
+        application_id: inserted.id,
+        is_lead: Boolean(m.lead),
+        full_name: m.name || '',
+        email: m.email || '',
+        mobile: m.mobile || '',
+        organisation: m.org || '',
+        role_or_course: m.role || '',
+        prev_doc_type: m.cvt || '',
+        prev_doc_path: m.cv || '',
+        linkedin_url: m.li || '',
+        id_type: m.idt || '',
+        id_file_path: m.idf || '',
+        address_proof_path: m.addr || '',
+        member_order: idx + 1,
+      }));
+
+      let { error: memberError } = await sb.from('team_members').insert(
         app.members.map((m, idx) => ({
-          application_id: inserted.id,
-          is_lead: Boolean(m.lead),
-          full_name: m.name || '',
-          email: m.email || '',
-          mobile: m.mobile || '',
-          organisation: m.org || '',
-          role_or_course: m.role || '',
-          prev_doc_type: m.cvt || '',
-          prev_doc_path: m.cv || '',
-          linkedin_url: m.li || '',
-          id_type: m.idt || '',
-          id_file_path: m.idf || '',
-          address_proof_path: m.addr || '',
-          member_order: idx + 1,
+          ...baseMembers[idx],
+          invite_status: m.inviteStatus || (m.lead ? 'accepted' : 'pending'),
+          invite_responded_at: m.inviteRespondedAt || null,
         }))
       );
+
+      if (memberError?.code === '42703') {
+        const retryMembers = await sb.from('team_members').insert(baseMembers);
+        memberError = retryMembers.error;
+      }
 
       if (memberError) {
         console.error('[dataStore] Failed to persist team_members to Supabase:', memberError);
@@ -173,6 +202,7 @@ class DataStore {
       }
 
       const existingByRef = new Map(this.state.apps.map((a) => [a.ref, a]));
+      const assignmentsByRef = await loadMentorAssignmentsByRef();
       const seenRefs = new Set<string>();
       const hydrated: ApplicationRecord[] = [];
 
@@ -187,20 +217,45 @@ class DataStore {
         const members = rawMembers
           .slice()
           .sort((a, b) => Number(a.member_order ?? 1) - Number(b.member_order ?? 1))
-          .map((m) => ({
-            name: String(m.full_name || ''),
-            email: String(m.email || ''),
-            mobile: String(m.mobile || ''),
-            org: String(m.organisation || ''),
-            role: String(m.role_or_course || ''),
-            lead: Boolean(m.is_lead),
-            cv: String(m.prev_doc_path || ''),
-            cvt: String(m.prev_doc_type || 'resume'),
-            li: String(m.linkedin_url || ''),
-            idt: String(m.id_type || ''),
-            idf: String(m.id_file_path || ''),
-            addr: String(m.address_proof_path || ''),
-          }));
+          .map((m, idx) => {
+            const existingMember = existing?.members?.[idx];
+            const dbStatus = m.invite_status;
+            const inviteStatus: InviteStatus | undefined =
+              dbStatus === 'accepted' || dbStatus === 'pending' || dbStatus === 'declined'
+                ? dbStatus
+                : existingMember?.inviteStatus;
+            const inviteRespondedAt = m.invite_responded_at
+              ? String(m.invite_responded_at)
+              : existingMember?.inviteRespondedAt;
+
+            return {
+              name: String(m.full_name || ''),
+              email: String(m.email || ''),
+              mobile: String(m.mobile || ''),
+              org: String(m.organisation || ''),
+              role: String(m.role_or_course || ''),
+              lead: Boolean(m.is_lead),
+              cv: String(m.prev_doc_path || ''),
+              cvt: String(m.prev_doc_type || 'resume'),
+              li: String(m.linkedin_url || ''),
+              idt: String(m.id_type || ''),
+              idf: String(m.id_file_path || ''),
+              addr: String(m.address_proof_path || ''),
+              ...(inviteStatus ? { inviteStatus } : {}),
+              ...(inviteRespondedAt ? { inviteRespondedAt } : {}),
+            };
+          });
+
+        const resolvedMembers = members.length ? members : existing?.members || [];
+        const hack = String(row.hackathon_id || '');
+        const cat = String(row.category || '');
+        const inviteCompletion: 'pending' | 'complete' =
+          typeof row.registration_complete === 'boolean'
+            ? row.registration_complete
+              ? 'complete'
+              : 'pending'
+            : existing?.inviteCompletion ||
+              (isRegistrationComplete({ hack, cat, members: resolvedMembers }) ? 'complete' : 'pending');
 
         hydrated.push({
           ref,
@@ -219,7 +274,7 @@ class DataStore {
           prob: String(row.problem_statement || ''),
           sol: String(row.proposed_solution || ''),
           tech: String(row.technology_approach || ''),
-          members: members.length ? members : existing?.members || [],
+          members: resolvedMembers,
           deck: (row.deck_meta as ApplicationRecord['deck']) || {},
           video: (row.video_meta as ApplicationRecord['video']) || {},
           prod: String(row.production_support || ''),
@@ -231,8 +286,9 @@ class DataStore {
           answers: Array.isArray(row.answers) ? (row.answers as string[]) : [],
           citizen: Boolean(row.citizenship_declared),
           mentorMode: row.mentor_mode === 'choose' ? 'choose' : 'assign',
-          mentors: existing?.mentors || [],
+          mentors: assignmentsByRef ? assignmentsByRef.get(ref) || [] : existing?.mentors || [],
           status: String(row.status || 'submitted') as AppStatus,
+          inviteCompletion,
           screen: row.screened_at
             ? {
                 by: existing?.screen?.by || String(row.screened_by || 'Admin'),

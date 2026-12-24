@@ -1,6 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ADM_IDLE_MS,
   ADM_PASS,
   createSeedState,
   ROLES,
@@ -10,9 +9,20 @@ import {
   type Lang,
 } from '@hiive/shared';
 import { apiFetch, getApiToken, hasApiBackend, setApiToken } from '../lib/api';
+import { stripHardcodedSampleMentors } from '../lib/adminSeedSanitizer';
+import { SingleFlightRunner, areAdminStatesEqual } from '../lib/stateSync';
+import {
+  UNAUTHORIZED_EVENT,
+  isClientSessionMissingApiToken,
+} from '../lib/sessionGuard';
+import {
+  clearPersistedSession,
+  isPersistedSessionExpired,
+  loadPersistedSession,
+  savePersistedSession,
+} from '../lib/sessionPersistence';
 
 const STORE_KEY = 'hiive-admin-v1';
-const SES_KEY = 'hiive-admin-session';
 
 interface AppContextValue {
   lang: Lang;
@@ -41,7 +51,7 @@ function loadAdm(): AdminState {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as AdminState;
-      if (parsed && parsed.v === 8) return parsed;
+      if (parsed && parsed.v === 8) return stripHardcodedSampleMentors(parsed);
     }
   } catch {
     // ignore storage errors
@@ -63,21 +73,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   });
   const [hc, setHcState] = useState<boolean>(() => localStorage.getItem('hiive-hc') === '1');
   const [adm, setAdm] = useState<AdminState>(loadAdm);
-  const [sessionUid, setSessionUid] = useState<string | null>(() => {
-    try {
-      const s = sessionStorage.getItem(SES_KEY);
-      if (!s) return null;
-      const parsed = JSON.parse(s) as { uid: string; exp: number };
-      if (Date.now() > parsed.exp) {
-        sessionStorage.removeItem(SES_KEY);
-        return null;
-      }
-      return parsed.uid;
-    } catch {
-      return null;
-    }
-  });
-  const [expired, setExpired] = useState(false);
+  const [initialSession] = useState(loadPersistedSession);
+  const [sessionUid, setSessionUid] = useState<string | null>(initialSession.uid);
+  const [expired, setExpired] = useState(initialSession.expired);
 
   const setLang = (l: Lang) => {
     setLangState(l);
@@ -99,7 +97,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     root.dataset.contrast = hc ? 'high' : '';
   }, [lang, fs, hc]);
 
-  const user = sessionUid ? adm.users.find((u) => u.id === sessionUid && u.active) || null : null;
+  const user = useMemo(
+    () => (sessionUid ? adm.users.find((u) => u.id === sessionUid && u.active) || null : null),
+    [adm.users, sessionUid]
+  );
+  const refreshRunnerRef = useRef(new SingleFlightRunner());
 
   const updateAdm = useCallback((fn: (draft: AdminState) => AdminState) => {
     setAdm((prev) => {
@@ -129,68 +131,77 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [sessionUid, updateAdm]
   );
 
-  const refreshAdminState = useCallback(async () => {
-    if (!hasApiBackend() || !getApiToken()) return;
-    const res = await apiFetch<Partial<AdminState> & { state?: AdminState }>('/admin/state');
-    if (!res.ok) return;
-    const nextState = res.data.state ?? res.data;
-    if (!Array.isArray(nextState.apps)) return;
-    setAdm((prev) => {
-      const merged: AdminState = {
-        ...prev,
-        ...nextState,
-        v: nextState.v ?? prev.v ?? 8,
-      };
-      try {
-        localStorage.setItem(STORE_KEY, JSON.stringify(merged));
-      } catch {
-        // ignore
-      }
-      return merged;
-    });
+  const clearInvalidSession = useCallback(() => {
+    refreshRunnerRef.current.reset();
+    setSessionUid(null);
+    setApiToken(null);
+    setExpired(true);
+    clearPersistedSession();
   }, []);
 
-  useEffect(() => {
-    if (sessionUid && hasApiBackend() && getApiToken()) {
-      void refreshAdminState();
+  const refreshAdminState = useCallback(async () => {
+    if (!hasApiBackend()) return;
+    const tokenAtStart = getApiToken();
+    if (!tokenAtStart) {
+      clearInvalidSession();
+      return;
     }
-  }, [sessionUid, refreshAdminState]);
-
-  const touch = useCallback(() => {
-    if (!sessionUid) return;
-    try {
-      sessionStorage.setItem(SES_KEY, JSON.stringify({ uid: sessionUid, exp: Date.now() + ADM_IDLE_MS }));
-    } catch {
-      // ignore
-    }
-  }, [sessionUid]);
-
-  useEffect(() => {
-    if (!sessionUid) return;
-    const onAct = () => touch();
-    window.addEventListener('click', onAct, { passive: true });
-    window.addEventListener('keydown', onAct, { passive: true });
-    const timer = setInterval(() => {
-      try {
-        const s = sessionStorage.getItem(SES_KEY);
-        if (s) {
-          const parsed = JSON.parse(s) as { uid: string; exp: number };
-          if (Date.now() > parsed.exp) {
-            sessionStorage.removeItem(SES_KEY);
-            setSessionUid(null);
-            setExpired(true);
-          }
+    return refreshRunnerRef.current.run(async () => {
+      const res = await apiFetch<Partial<AdminState> & { state?: AdminState }>('/admin/state');
+      if (getApiToken() !== tokenAtStart) return;
+      if (!res.ok) {
+        if (res.status === 401) {
+          clearInvalidSession();
         }
-      } catch {
-        // ignore
+        return;
       }
-    }, 30000);
-    return () => {
-      window.removeEventListener('click', onAct);
-      window.removeEventListener('keydown', onAct);
-      clearInterval(timer);
-    };
-  }, [sessionUid, touch]);
+      const nextState = res.data.state ?? res.data;
+      if (!Array.isArray(nextState.apps)) return;
+      setAdm((prev) => {
+        const merged: AdminState = stripHardcodedSampleMentors({
+          ...prev,
+          ...nextState,
+          v: nextState.v ?? prev.v ?? 8,
+        });
+        if (areAdminStatesEqual(prev, merged)) {
+          return prev;
+        }
+        try {
+          localStorage.setItem(STORE_KEY, JSON.stringify(merged));
+        } catch {
+          return merged;
+        }
+        return merged;
+      });
+    });
+  }, [clearInvalidSession]);
+
+  useEffect(() => {
+    const onUnauthorized = () => clearInvalidSession();
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+  }, [clearInvalidSession]);
+
+  useEffect(() => {
+    if (!sessionUid || !hasApiBackend()) return;
+    if (isClientSessionMissingApiToken(sessionUid, hasApiBackend(), getApiToken())) {
+      clearInvalidSession();
+      return;
+    }
+    void refreshAdminState();
+  }, [sessionUid, refreshAdminState, clearInvalidSession]);
+
+  useEffect(() => {
+    if (!sessionUid) return;
+    const timer = setInterval(() => {
+      if (isPersistedSessionExpired()) {
+        setSessionUid(null);
+        setApiToken(null);
+        setExpired(true);
+      }
+    }, 60000);
+    return () => clearInterval(timer);
+  }, [sessionUid]);
 
   const verifyCredentials = (identifier: string, password: string) => {
     const clean = identifier.trim().toLowerCase();
@@ -209,11 +220,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const signInDemo = (uid: string, userOverride?: AdminUser) => {
     setExpired(false);
     setSessionUid(uid);
-    try {
-      sessionStorage.setItem(SES_KEY, JSON.stringify({ uid, exp: Date.now() + ADM_IDLE_MS }));
-    } catch {
-      // ignore
-    }
+    savePersistedSession(uid);
     updateAdm((d) => {
       let u = d.users.find((x) => x.id === uid);
       if (!u && userOverride) {
@@ -231,14 +238,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = () => {
+    refreshRunnerRef.current.reset();
     if (sessionUid) logAudit('Signed out');
     setSessionUid(null);
     setApiToken(null);
-    try {
-      sessionStorage.removeItem(SES_KEY);
-    } catch {
-      // ignore
-    }
+    clearPersistedSession();
   };
 
   const resetDemo = () => {

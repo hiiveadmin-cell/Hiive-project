@@ -5,6 +5,8 @@ import { useApp } from '../../context/AppContext';
 import { HiiveMark, Ic } from '../../components/Icons';
 import { PageTransition } from '../../components/MotionPrimitives';
 import { apiFetch, hasApiBackend, setApiToken } from '../../lib/api';
+import { LOGIN_PATH } from '../../lib/authPaths';
+import { resolvePostAuthPath } from '../../lib/portalRoutes';
 import { supabase } from '../../lib/supabase';
 import { homeFor } from '../../components/RequireRole';
 
@@ -24,7 +26,8 @@ export function AdminSignupPage() {
     rawRole && SIGNUP_ROLES.some((r) => r.value === rawRole) ? rawRole : 'participant';
   const rawNext = sp.get('next');
   const safeNext = rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : null;
-  const postSignupPath = (r: UserRole) => safeNext || homeFor(r);
+  const postSignupPath = (targetUser: AdminUser) =>
+    resolvePostAuthPath(targetUser, safeNext, adm.mentors);
 
   const [step, setStep] = useState<'form' | 'otp'>('form');
   const [role, setRole] = useState<UserRole>(initialRole);
@@ -129,7 +132,7 @@ export function AdminSignupPage() {
         }
         setApiToken(res.data.token);
         signInDemo(res.data.user.id, res.data.user);
-        nav(postSignupPath(res.data.user.role));
+        nav(postSignupPath(res.data.user));
         return;
       }
 
@@ -154,7 +157,7 @@ export function AdminSignupPage() {
           last: new Date().toISOString(),
         };
         signInDemo(newUser.id, newUser);
-        nav(postSignupPath(role));
+        nav(postSignupPath(newUser));
         return;
       }
 
@@ -179,7 +182,7 @@ export function AdminSignupPage() {
         return d;
       });
       signInDemo(newUser.id, newUser);
-      nav(postSignupPath(role));
+      nav(postSignupPath(newUser));
     } finally {
       setLoading(false);
     }
@@ -346,7 +349,7 @@ export function AdminSignupPage() {
             <div className="demo-hd">
               <span>
                 Already have an account?{' '}
-                <Link to={safeNext ? `/admin/login?next=${encodeURIComponent(safeNext)}` : '/admin/login'}>
+                <Link to={safeNext ? `${LOGIN_PATH}?next=${encodeURIComponent(safeNext)}` : LOGIN_PATH}>
                   <strong>Sign in</strong>
                 </Link>
               </span>
