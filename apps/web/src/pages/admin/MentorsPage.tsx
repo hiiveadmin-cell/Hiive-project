@@ -65,7 +65,18 @@ export function MentorsPage() {
     logAudit(`Mentor ${status}`, `${mObj?.ref || id} · ${mObj?.name || ''}`);
   };
 
-  const removeMentor = (id: string, name: string) => {
+  const removeMentor = async (id: string, name: string) => {
+    if (!window.confirm(`Are you sure you want to permanently delete ${name}?`)) return;
+
+    if (hasApiBackend()) {
+      try {
+        await apiFetch(`/admin/mentors/${id}`, { method: 'DELETE' });
+      } catch (err) {
+        window.alert(err instanceof Error ? err.message : 'Failed to delete mentor');
+        return;
+      }
+    }
+
     updateAdm((prev) => ({
       ...prev,
       mentors: prev.mentors.filter((m) => m.id !== id),

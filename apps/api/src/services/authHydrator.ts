@@ -7,14 +7,40 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 export async function resolveActiveUserForToken(uid: string): Promise<AdminUser | null> {
   const stateUsers = dataStore.getState().users;
   const existing = stateUsers.find((u) => u.id === uid);
-  if (existing) {
-    return existing.active ? existing : null;
-  }
+  if (existing && !existing.active) return null;
+  if (existing && existing.role !== 'partner') return existing;
 
   const sb = getSupabaseAdmin();
-  if (!sb) return null;
+  if (!sb) return existing ?? null;
 
   try {
+    // Partner memory mein hai, to database se dobara check karo
+    if (existing) {
+      const { data: row, error: rowError } = await sb
+        .from('site_partners')
+        .select('name')
+        .eq('id', uid)
+        .maybeSingle();
+      if (rowError) return existing;
+      if (row) {
+        existing.name = String(row.name);
+        return existing;
+      }
+
+      const { data: old, error: oldError } = await sb
+        .from('profiles')
+        .select('active')
+        .eq('legacy_id', uid)
+        .maybeSingle();
+      if (oldError) return existing;
+      if (old) return old.active === false ? null : existing;
+
+      // Partner delete ho chuka hai
+      const i = stateUsers.findIndex((u) => u.id === uid);
+      if (i >= 0) stateUsers.splice(i, 1);
+      return null;
+    }
+
     const orFilter = UUID_RE.test(uid)
       ? `legacy_id.eq.${uid},auth_user_id.eq.${uid},id.eq.${uid}`
       : `legacy_id.eq.${uid}`;
@@ -90,8 +116,8 @@ export async function resolveActiveUserForToken(uid: string): Promise<AdminUser 
     }
   } catch (err) {
     console.error('[authHydrator] Failed to hydrate user for token:', err);
+    return existing ?? null;
   }
 
   return null;
 }
-
