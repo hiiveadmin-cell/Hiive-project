@@ -1,10 +1,14 @@
-import { uploadScopedFile, type UploadTraceContext } from './uploadTracker';
+import {
+  uploadScopedFile,
+  type StorageBucket,
+  type UploadTraceContext,
+} from './uploadTracker';
 
 export interface UploadedFileMeta {
   name: string;
   mb: number;
   storagePath: string;
-  bucket?: 'submissions' | 'mentor';
+  bucket?: StorageBucket;
 }
 
 export async function uploadSubmissionFile(
