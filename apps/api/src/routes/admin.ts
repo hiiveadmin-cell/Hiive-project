@@ -1052,6 +1052,10 @@ adminRouter.post('/reset', requirePermission('reset'), (req, res) => {
 
 // Partner: Associate existing mentor by email & remove association
 adminRouter.post('/mentors/associate', async (req, res) => {
+  if (req.user!.role !== 'partner') {
+    res.status(403).json({ error: 'Only partners can add associated mentors' });
+    return;
+  }
   const email = String(req.body?.email || '').trim().toLowerCase();
   if (!email) {
     res.status(400).json({ error: 'Mentor email is required' });
@@ -1066,22 +1070,62 @@ adminRouter.post('/mentors/associate', async (req, res) => {
   }
   dataStore.logAudit(req.user!.id, 'Partner associated approved mentor', email);
   res.json({ ok: true, mentor: result.mentor });
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { data, error } = await sb
+      .from('mentors')
+      .update({ partner_id: req.user!.id })
+      .eq('email', email)
+      .or(`partner_id.is.null,partner_id.eq."${req.user!.id}"`)
+      .select('id');
+    if (error) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
+    if (!data?.length) {
+      res.status(404).json({ error: 'No available mentor found with this email.' });
+      return;
+    }
+  }
+
+  const local = dataStore.getState().mentors.find((m) => m.email.toLowerCase() === email);
+  if (local) local.partnerId = req.user!.id;
+  dataStore.logAudit(req.user!.id, 'Partner associated mentor', email);
+  res.json({ ok: true });
 });
 
 adminRouter.delete('/mentors/:id/associate', async (req, res) => {
+  if (req.user!.role !== 'partner') {
+    res.status(403).json({ error: 'Only partners can remove associated mentors' });
+    return;
+  }
   const id = param(req.params.id);
-  const state = dataStore.getState();
-  const local = state.mentors.find((m) => m.id === id);
-  if (local) delete local.partnerId;
 
   const sb = getSupabaseAdmin();
   if (sb) {
-    await sb.from('mentors').update({ partner_id: null }).eq('id', id);
+    const { data, error } = await sb
+      .from('mentors')
+      .update({ partner_id: null })
+      .eq('id', id)
+      .eq('partner_id', req.user!.id)
+      .select('id');
+    if (error) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
+    if (!data?.length) {
+      res.status(404).json({ error: 'This mentor is not linked to your account.' });
+      return;
+    }
   }
+
+  const local = dataStore.getState().mentors.find((m) => m.id === id);
+  if (local) delete local.partnerId;
   dataStore.logAudit(req.user!.id, 'Partner removed mentor', id);
   res.json({ ok: true });
 });
-// Admin: mentor ko permanently delete karna
+
+// Admin: permanently delete a mentor
 adminRouter.delete('/mentors/:id', requirePermission('approveMentor'), async (req, res) => {
   const id = param(req.params.id);
   await dataStore.syncApplicationsFromSupabase();
