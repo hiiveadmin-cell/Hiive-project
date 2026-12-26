@@ -46,6 +46,7 @@ import {
   syncMeetingsAndChatsFromSupabase,
 } from '../services/mentorMeetingStore.js';
 import { mentorMeetingsRouter } from './mentorMeetings.js';
+import { partnerProfileRouter } from './partnerProfile.js';
 import {
   getUploadLogs,
   recordUploadLog,
@@ -58,6 +59,7 @@ import { getSupabaseAdmin } from '../config/supabase.js';
 export const adminRouter = Router();
 adminRouter.use(requireAuth);
 adminRouter.use(mentorMeetingsRouter);
+adminRouter.use(partnerProfileRouter);
 
 const param = (v: string | string[] | undefined): string => (Array.isArray(v) ? v[0] || '' : v || '');
 

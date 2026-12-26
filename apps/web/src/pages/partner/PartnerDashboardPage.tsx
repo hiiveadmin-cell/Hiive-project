@@ -4,6 +4,7 @@ import { useApp } from '../../context/AppContext';
 import { AdminShell } from '../admin/AdminShell';
 import { MentorApplicationForm } from '../../components/MentorApplicationForm';
 import { PageTransition } from '../../components/MotionPrimitives';
+import { PartnerProfile } from '../../components/PartnerProfile';
 import { apiFetch, hasApiBackend } from '../../lib/api';
 
 type PartnerTab = 'overview' | 'mentors' | 'jury';
@@ -161,30 +162,12 @@ export function PartnerDashboardPage({ defaultTab = 'overview' }: { defaultTab?:
     logAudit('Partner removed jury', name);
   };
 
-  const pageTitle = defaultTab === 'mentors' ? 'Partner · Mentors' : defaultTab === 'jury' ? 'Partner · Jury' : 'Partner Dashboard';
+  const pageTitle = defaultTab === 'mentors' ? 'Partner · Mentors' : defaultTab === 'jury' ? 'Partner · Jury' : 'Profile';
 
   return (
     <AdminShell title={pageTitle}>
       <PageTransition keyId={`partner-${defaultTab}`}>
-        {defaultTab === 'overview' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
-            <div className="adm-panel">
-              <div className="muted">Partner Category</div>
-              <strong style={{ fontSize: 22 }}>{user.partnerCategory || 'Partner'}</strong>
-            </div>
-            <div className="adm-panel">
-              <div className="muted">Approved Mentors</div>
-              <strong style={{ fontSize: 22 }}>{myMentors.filter((m) => m.status === 'approved').length}</strong>
-              <div className="muted" style={{ fontSize: 12 }}>
-                {myMentors.filter((m) => m.status === 'pending').length} pending admin approval
-              </div>
-            </div>
-            <div className="adm-panel">
-              <div className="muted">Jury Members</div>
-              <strong style={{ fontSize: 22 }}>{myJuries.length}</strong>
-            </div>
-          </div>
-        )}
+        {defaultTab === 'overview' && <PartnerProfile />}
 
         {defaultTab === 'mentors' && (
           <div>

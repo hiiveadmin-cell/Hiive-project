@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MN_REJ, MN_ST, can, hackShort, mentorCapacity } from '@hiive/shared';
 import { useApp } from '../../context/AppContext';
@@ -19,7 +19,7 @@ export function MentorsPage() {
 
   if (!user) return null;
 
-  const list = adm.mentors.filter((m) => !m.partnerId && (stF === 'all' || m.status === stF));
+  const list = adm.mentors.filter((m) => stF === 'all' || m.status === stF);
   const portalBase = getPortalBasePrefix(user.role);
 
   const decideMentor = async (id: string, status: 'approved' | 'rejected' | 'pending') => {
@@ -132,7 +132,7 @@ export function MentorsPage() {
                         >
                           {m.sal} {m.name}
                         </Link>
-                        <div className="muted" style={{ fontSize: 12 }}><code>{m.ref}</code> · {m.exp} yrs</div>
+                        <div className="muted" style={{ fontSize: 12 }}><code>{m.ref}</code> · {m.exp} yrs{m.partnerId ? ' (via partner: ' + m.partnerId + ')' : ''}</div>
                       </td>
                       <td>
                         {m.org}

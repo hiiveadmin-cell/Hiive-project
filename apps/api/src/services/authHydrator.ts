@@ -54,7 +54,7 @@ export async function resolveActiveUserForToken(uid: string): Promise<AdminUser 
       const partner: AdminUser = {
         id: uid,
         name: String(sp.name),
-        email: uid + '@partner.hiive',
+        email: (await sb.from('partner_accounts').select('email').eq('partner_id', uid).maybeSingle()).data?.email || uid + '@partner.hiive',
         role: 'partner',
         hacks: ['biodegradable-packaging'],
         active: true,
@@ -94,3 +94,4 @@ export async function resolveActiveUserForToken(uid: string): Promise<AdminUser 
 
   return null;
 }
+
