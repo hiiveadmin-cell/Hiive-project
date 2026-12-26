@@ -3,7 +3,6 @@ import {
   applyPartnerDefaultsToMentorRecord,
   buildApprovedPartnerJuryRecord,
   buildApprovedPartnerMentorRecord,
-  resolvePartnerOrganizationDefaults,
   type AdminState,
   type AdminUser,
   type JuryMemberRecord,
@@ -67,7 +66,7 @@ async function ensureProfileForApprovedMember(
     return;
   }
 
-  const insertPayload = {
+  const insertPayload: Record<string, unknown> = {
     legacy_id: user.id,
     ...patch,
   };
@@ -299,8 +298,8 @@ export async function associateJuryWithPartnerAutoApprove(
       org_type: target.orgt,
       org_email: target.orgEmail,
       status: 'approved',
-      decided_at: target.decided.at,
-      decision_note: target.decided.note,
+      decided_at: target.decided?.at || new Date().toISOString(),
+      decision_note: target.decided?.note || 'Approved automatically via Partner association',
     };
     const { error } = await sb
       .from('jury_members')
