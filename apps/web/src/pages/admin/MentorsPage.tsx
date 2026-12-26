@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { MN_REJ, MN_ST, can, hackShort, mentorCapacity } from '@hiive/shared';
 import { useApp } from '../../context/AppContext';
@@ -65,7 +65,18 @@ export function MentorsPage() {
     logAudit(`Mentor ${status}`, `${mObj?.ref || id} · ${mObj?.name || ''}`);
   };
 
-  const removeMentor = (id: string, name: string) => {
+  const removeMentor = async (id: string, name: string) => {
+    if (!window.confirm(`Are you sure you want to permanently delete ${name}?`)) return;
+
+    if (hasApiBackend()) {
+      try {
+        await apiFetch(`/admin/mentors/${id}`, { method: 'DELETE' });
+      } catch (err) {
+        window.alert(err instanceof Error ? err.message : 'Failed to delete mentor');
+        return;
+      }
+    }
+
     updateAdm((prev) => ({
       ...prev,
       mentors: prev.mentors.filter((m) => m.id !== id),
@@ -137,9 +148,7 @@ export function MentorsPage() {
                             Partner
                           </span>
                         )}
-                        <div className="muted" style={{ fontSize: 12 }}>
-                          <code>{m.ref}</code> · {m.exp ? `${m.exp} yrs` : '—'}
-                        </div>
+                        <div className="muted" style={{ fontSize: 12 }}><code>{m.ref}</code> · {m.exp} yrs{m.partnerId ? ' (via partner: ' + m.partnerId + ')' : ''}</div>
                       </td>
                       <td>
                         {m.org || '—'}

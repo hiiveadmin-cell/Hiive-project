@@ -61,6 +61,7 @@ import {
   syncScoresFromSupabase,
   syncScoringMetricsFromSupabase,
 } from '../services/scoringMetricsStore.js';
+import { partnerProfileRouter } from './partnerProfile.js';
 import {
   getUploadLogs,
   recordUploadLog,
@@ -76,6 +77,7 @@ adminRouter.use(mentorMeetingsRouter);
 adminRouter.use(juryRouter);
 adminRouter.use(scoringMetricsRouter);
 adminRouter.use(partnerMembersRouter);
+adminRouter.use(partnerProfileRouter);
 
 const param = (v: string | string[] | undefined): string => (Array.isArray(v) ? v[0] || '' : v || '');
 
@@ -1077,5 +1079,31 @@ adminRouter.delete('/mentors/:id/associate', async (req, res) => {
     await sb.from('mentors').update({ partner_id: null }).eq('id', id);
   }
   dataStore.logAudit(req.user!.id, 'Partner removed mentor', id);
+  res.json({ ok: true });
+});
+// Admin: mentor ko permanently delete karna
+adminRouter.delete('/mentors/:id', requirePermission('approveMentor'), async (req, res) => {
+  const id = param(req.params.id);
+  await dataStore.syncApplicationsFromSupabase();
+  const state = dataStore.getState();
+  if (state.apps.some((a) => a.mentors.some((m) => m.id === id))) {
+    res.status(409).json({ error: 'This mentor is assigned to a team. Remove the assignment first.' });
+    return;
+  }
+
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    const { error } = await sb.from('mentors').delete().eq('id', id);
+    if (error) {
+      res.status(500).json({ error: error.message });
+      return;
+    }
+  }
+
+  const mentor = state.mentors.find((m) => m.id === id);
+  state.mentors = state.mentors.filter((m) => m.id !== id);
+  const account = state.users.find((u) => u.role === 'mentor' && u.mentorId === id);
+  if (account) account.active = false;
+  dataStore.logAudit(req.user!.id, 'Deleted mentor', mentor ? `${mentor.ref} · ${mentor.name}` : id);
   res.json({ ok: true });
 });

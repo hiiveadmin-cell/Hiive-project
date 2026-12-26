@@ -77,7 +77,7 @@ export function getPortalSidebar(
     return {
       portalLabel,
       items: [
-        { to: dashboardTo, label: 'Dashboard', icon: 'chart' },
+        { to: dashboardTo, label: 'Profile', icon: 'file' },
         { to: `${base}/mentors`, label: 'Mentors', icon: 'bulb' },
         { to: `${base}/jury`, label: 'Jury', icon: 'users' },
       ],

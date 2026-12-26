@@ -123,11 +123,6 @@ async function findOrHydrateUser(identifier: string, password: string): Promise<
     }
   }
 
-  // Fallback for seed users if DEMO_MODE is true or Supabase Auth has no password set for seed accounts
-  if (!passwordValid && user && password === ADM_PASS) {
-    passwordValid = true;
-  }
-
   return { user, passwordValid };
 }
 
@@ -177,7 +172,7 @@ const signupSchema = z.object({
   name: z.string().min(2).max(80),
   email: z.string().email(),
   password: z.string().min(8),
-  role: z.enum(['superadmin', 'admin', 'jury', 'partner', 'mentor', 'participant']).default('participant'),
+  role: z.enum(['partner', 'mentor', 'participant']).default('participant'),
   partnerCategory: z.enum(['Universities', 'Industry', 'Community', 'Government']).optional(),
 });
 
@@ -280,6 +275,13 @@ authRouter.post('/verify-otp', authLimiter, async (req, res) => {
     while (dataStore.getState().users.some((u) => u.id.toLowerCase() === uid)) {
       uid = `${baseId.toLowerCase()}_${suffix++}`;
     }
+    if (entry.role === 'partner') {
+      const check = getSupabaseAdmin();
+      while (check && (await check.from('site_partners').select('id').eq('id', uid).maybeSingle()).data) {
+        uid = `${baseId.toLowerCase()}_${suffix++}`;
+      }
+    }
+
 
     const role: UserRole = entry.role || 'participant';
     const sb = getSupabaseAdmin();
@@ -379,7 +381,7 @@ authRouter.post('/verify-otp', authLimiter, async (req, res) => {
           Community: 'ngo',
           Government: 'ngo',
         };
-        const { error: spErr } = await sb.from('site_partners').upsert(
+        const { error: spErr } = await sb.from('site_partners').insert(
           {
             id: uid,
             category: catMap[newUser.partnerCategory || ''] || 'corporates',
@@ -388,11 +390,19 @@ authRouter.post('/verify-otp', authLimiter, async (req, res) => {
             logo: '',
             description_en: newUser.partnerCategory ? `${newUser.partnerCategory} partner` : 'Partner',
             sort: Math.floor(Date.now() / 1000),
-          },
-          { onConflict: 'id' }
+          }
         );
         if (spErr) {
           console.error('[auth/signup] Supabase site_partners upsert error:', spErr.message);
+        }
+        if (!spErr && authUserId) {
+          const { error: linkErr } = await sb.from('partner_accounts')
+            .insert({ partner_id: uid, email: entry.email, auth_user_id: authUserId });
+          if (linkErr) {
+            await sb.from('site_partners').delete().eq('id', uid);
+            res.status(409).json({ error: 'Could not create this partner account. The email may already be registered.' });
+            return;
+          }
         }
       } else {
         const { error: profErr } = await sb.from('profiles').upsert(
