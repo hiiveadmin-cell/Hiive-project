@@ -20,6 +20,7 @@ import {
   validateMetricScoresInput,
   type AdminUser,
   type AppStatus,
+  type PartnerSignupCategory,
   type InviteDecision,
 } from '@hiive/shared';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
@@ -52,6 +53,8 @@ import {
 import { mentorMeetingsRouter } from './mentorMeetings.js';
 import { juryRouter } from './jury.js';
 import { scoringMetricsRouter } from './scoringMetrics.js';
+import { partnerMembersRouter } from './partnerMembers.js';
+import { associateMentorWithPartnerAutoApprove } from '../services/partnerMemberStore.js';
 import { resolveVisibleJuryForUser, syncJuryFromSupabase } from '../services/juryStore.js';
 import {
   persistJuryScoreInSupabase,
@@ -72,20 +75,52 @@ adminRouter.use(requireAuth);
 adminRouter.use(mentorMeetingsRouter);
 adminRouter.use(juryRouter);
 adminRouter.use(scoringMetricsRouter);
+adminRouter.use(partnerMembersRouter);
 
 const param = (v: string | string[] | undefined): string => (Array.isArray(v) ? v[0] || '' : v || '');
 
 // Full hydrated state for the current role (filtered by scope & PII permissions)
 adminRouter.get('/state', async (req, res) => {
   await dataStore.syncApplicationsFromSupabase();
+
   const u = req.user!;
   const state = dataStore.getState();
+  const sb = getSupabaseAdmin();
+
+  if (sb) {
+    const { data: profs } = await sb
+      .from('profiles')
+      .select('legacy_id, full_name, email, role, partner_category, hackathon_scope, active')
+      .eq('role', 'partner');
+    for (const p of profs || []) {
+      if (!dataStore.getUserByEmail(p.email)) {
+        state.users.push({
+          id: p.legacy_id || p.email.split('@')[0],
+          name: p.full_name,
+          email: p.email,
+          role: 'partner',
+          ...(p.partner_category ? { partnerCategory: p.partner_category as PartnerSignupCategory } : {}),
+          hacks: Array.isArray(p.hackathon_scope) && p.hackathon_scope.length ? p.hackathon_scope : ['biodegradable-packaging'],
+          active: p.active !== false,
+        });
+      }
+    }
+
+  }
+
   await syncMentorsFromSupabase(state);
   await syncJuryFromSupabase(state);
   await syncScoringMetricsFromSupabase(state);
   await syncScoresFromSupabase(state);
   await syncSessionsFromSupabase(state);
   await syncMeetingsAndChatsFromSupabase(state);
+  if (sb) {
+    const { data: links } = await sb.from('mentors').select('id, partner_id').not('partner_id', 'is', null);
+    for (const l of links || []) {
+      const m = state.mentors.find((x) => x.id === String(l.id));
+      if (m) m.partnerId = String(l.partner_id);
+    }
+  }
   const showPii = can('pii', u);
 
   const scopedApps = state.apps
@@ -136,9 +171,11 @@ adminRouter.get('/state', async (req, res) => {
       name: x.name,
       email: x.email,
       role: x.role,
+      partnerCategory: x.partnerCategory,
       hacks: x.hacks,
       active: x.active,
       mentorId: x.mentorId,
+      juryId: x.juryId,
       last: x.last,
     })),
     audit: can('audit', u) ? state.audit : [],
@@ -804,14 +841,6 @@ adminRouter.patch('/mentor-profile', async (req, res) => {
     res.status(400).json({ error: 'Enter a valid 10-digit mobile number' });
     return;
   }
-  if (!patch.state || !patch.city) {
-    res.status(400).json({ error: 'State and city are required' });
-    return;
-  }
-  if (!patch.areas?.length || !patch.langs?.length) {
-    res.status(400).json({ error: 'Expertise areas and languages cannot be empty' });
-    return;
-  }
 
   try {
     const updated = await updateVerifiedMentorInSupabase(existing, patch);
@@ -1016,5 +1045,37 @@ adminRouter.patch('/team/:id/toggle', requirePermission('team'), (req, res) => {
 adminRouter.post('/reset', requirePermission('reset'), (req, res) => {
   dataStore.resetDemo();
   dataStore.logAudit(req.user!.id, 'Reset demo data', 'All scores, decisions and results cleared');
+  res.json({ ok: true });
+});
+
+// Partner: Associate existing mentor by email & remove association
+adminRouter.post('/mentors/associate', async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  if (!email) {
+    res.status(400).json({ error: 'Mentor email is required' });
+    return;
+  }
+
+  const state = dataStore.getState();
+  const result = await associateMentorWithPartnerAutoApprove(state, req.user!, email);
+  if (!result.ok) {
+    res.status(404).json({ error: result.error });
+    return;
+  }
+  dataStore.logAudit(req.user!.id, 'Partner associated approved mentor', email);
+  res.json({ ok: true, mentor: result.mentor });
+});
+
+adminRouter.delete('/mentors/:id/associate', async (req, res) => {
+  const id = param(req.params.id);
+  const state = dataStore.getState();
+  const local = state.mentors.find((m) => m.id === id);
+  if (local) delete local.partnerId;
+
+  const sb = getSupabaseAdmin();
+  if (sb) {
+    await sb.from('mentors').update({ partner_id: null }).eq('id', id);
+  }
+  dataStore.logAudit(req.user!.id, 'Partner removed mentor', id);
   res.json({ ok: true });
 });

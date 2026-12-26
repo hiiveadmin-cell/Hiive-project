@@ -80,7 +80,9 @@ export function isRouteAllowedForPortal(
     return (
       pathname === '/partner/dashboard' ||
       pathname === '/partner/mentors' ||
-      pathname.startsWith('/partner/mentors/')
+      pathname.startsWith('/partner/mentors/') ||
+      pathname === '/partner/jury' ||
+      pathname.startsWith('/partner/jury/')
     );
   }
 

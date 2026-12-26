@@ -18,7 +18,8 @@ export function PortalSidebar({
     loc.pathname === to ||
     (to.endsWith('/teams') && (loc.pathname.startsWith(`${to}/`) || loc.pathname.startsWith('/jury/applications'))) ||
     (to.endsWith('/applications') && loc.pathname.startsWith(`${to}/`)) ||
-    (to.endsWith('/mentors') && loc.pathname.startsWith(`${to}/`));
+    (to.endsWith('/mentors') && loc.pathname.startsWith(`${to}/`)) ||
+    (to.endsWith('/jury') && loc.pathname.startsWith(`${to}/`));
 
   return (
     <aside className={`adm-sb${open ? ' open' : ''}`}>

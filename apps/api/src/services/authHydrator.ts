@@ -1,4 +1,4 @@
-import type { AdminUser, UserRole } from '@hiive/shared';
+import type { AdminUser, PartnerSignupCategory, UserRole } from '@hiive/shared';
 import { getSupabaseAdmin } from '../config/supabase.js';
 import { dataStore } from './dataStore.js';
 
@@ -21,7 +21,7 @@ export async function resolveActiveUserForToken(uid: string): Promise<AdminUser 
 
     const { data: prof } = await sb
       .from('profiles')
-      .select('legacy_id, full_name, email, role, hackathon_scope, mentor_id, active')
+      .select('legacy_id, full_name, email, role, partner_category, hackathon_scope, mentor_id, jury_id, active')
       .or(orFilter)
       .maybeSingle();
 
@@ -40,12 +40,28 @@ export async function resolveActiveUserForToken(uid: string): Promise<AdminUser 
               ? ['*']
               : ['biodegradable-packaging'],
         active: true,
+        ...(prof.partner_category ? { partnerCategory: prof.partner_category as PartnerSignupCategory } : {}),
         ...(prof.mentor_id ? { mentorId: String(prof.mentor_id) } : {}),
+        ...(prof.jury_id ? { juryId: String(prof.jury_id) } : {}),
       };
       if (!stateUsers.some((u) => u.id === hydrated.id)) {
         stateUsers.push(hydrated);
       }
       return hydrated;
+    }
+
+    const { data: sp } = await sb.from('site_partners').select('id, name').eq('id', uid).maybeSingle();
+    if (sp) {
+      const partner: AdminUser = {
+        id: uid,
+        name: String(sp.name),
+        email: uid + '@partner.hiive',
+        role: 'partner',
+        hacks: ['biodegradable-packaging'],
+        active: true,
+      };
+      stateUsers.push(partner);
+      return partner;
     }
 
     if (UUID_RE.test(uid)) {

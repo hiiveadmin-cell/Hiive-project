@@ -12,6 +12,7 @@ import {
   SEEDED_JURY_IDS,
   STATES,
   findJuryRecordForUser,
+  resolvePartnerOrganizationDefaults,
   type JuryMemberRecord,
 } from '@hiive/shared';
 import { useApp } from '../../context/AppContext';
@@ -45,13 +46,22 @@ export function JuryPersonalDetailsPage() {
   }, [refreshAdminState]);
 
   const existingRecord = findJuryRecordForUser(user, adm.juryMembers || []);
+  const partnerUser = existingRecord?.partnerId
+    ? adm.users.find((u) => u.id === existingRecord.partnerId) || {
+        id: existingRecord.partnerId,
+        name: existingRecord.org || existingRecord.partnerId,
+        email: existingRecord.orgEmail || '',
+        hacks: existingRecord.hacks || [],
+      }
+    : undefined;
+  const partnerDefaults = partnerUser ? resolvePartnerOrganizationDefaults(partnerUser) : undefined;
   const recordSignature = existingRecord
-    ? `${existingRecord.id}|${existingRecord.status}|${existingRecord.mobile}|${existingRecord.state}|${existingRecord.city}|${existingRecord.org}`
+    ? `${existingRecord.id}|${existingRecord.status}|${existingRecord.mobile}|${existingRecord.state}|${existingRecord.city}|${existingRecord.org}|${(existingRecord.areas || []).length}|${(existingRecord.langs || []).length}`
     : 'none';
 
   const [values, setValues] = useState<JuryFormValues>(() =>
     existingRecord && user
-      ? juryRecordToFormValues(existingRecord, user)
+      ? juryRecordToFormValues(existingRecord, user, partnerDefaults)
       : createInitialJuryFormValues(
           user || { id: '', name: '', email: '', role: 'jury', hacks: [], active: true }
         )
@@ -65,7 +75,7 @@ export function JuryPersonalDetailsPage() {
     if (!user) return;
     setValues(
       existingRecord
-        ? juryRecordToFormValues(existingRecord, user)
+        ? juryRecordToFormValues(existingRecord, user, partnerDefaults)
         : createInitialJuryFormValues(user)
     );
   }, [recordSignature, user]);
@@ -75,6 +85,7 @@ export function JuryPersonalDetailsPage() {
   const status = existingRecord?.status;
   const isApproved = status === 'approved';
   const isPending = status === 'pending';
+  const isPartnerPreApproved = Boolean(existingRecord?.partnerId);
   const isSeededDemoJury = !existingRecord && SEEDED_JURY_IDS.has(user.id);
   const canSubmitApplication = !existingRecord || status === 'rejected';
 
@@ -314,7 +325,9 @@ export function JuryPersonalDetailsPage() {
             </div>
             <p className="mt-1.5 mb-0 text-sm text-ink">
               {isApproved
-                ? 'Your jury profile is verified. Identity and credential fields are locked; you can update your contact, organisation, expertise, and language details below.'
+                ? isPartnerPreApproved
+                  ? 'Your jury profile was added and approved via a Partner organisation. Identity and credential fields are locked; you can update your contact, organisation, expertise, and language details below.'
+                  : 'Your jury profile is verified. Identity and credential fields are locked; you can update your contact, organisation, expertise, and language details below.'
                 : isSeededDemoJury
                   ? 'This seeded demo jury account is pre-verified for immediate evaluation. You may also submit a full jury profile application below.'
                   : isPending
@@ -367,6 +380,7 @@ export function JuryPersonalDetailsPage() {
                     onChange={(e) => setValues({ ...values, salutation: e.target.value })}
                     className={inputClass}
                   >
+                    <option value="">Select</option>
                     {JURY_SALUTATION_OPTIONS.map((s) => (
                       <option key={s} value={s}>
                         {s}
@@ -418,6 +432,7 @@ export function JuryPersonalDetailsPage() {
                     onChange={(e) => setValues({ ...values, nationality: e.target.value })}
                     className={inputClass}
                   >
+                    <option value="">Select</option>
                     {JURY_NATIONALITY_OPTIONS.map((n) => (
                       <option key={n.value} value={n.value}>
                         {n.label}
@@ -428,7 +443,7 @@ export function JuryPersonalDetailsPage() {
 
                 <div>
                   <label className="mb-1 block text-xs font-bold text-muted">
-                    Email {renderFieldBadge('locked')}
+                    Email <span className="text-saffron">*</span> {renderFieldBadge('locked')}
                   </label>
                   <input type="email" disabled value={values.email} className={inputClass} />
                 </div>
@@ -457,7 +472,7 @@ export function JuryPersonalDetailsPage() {
 
                 <div>
                   <label className="mb-1 block text-xs font-bold text-muted">
-                    State <span className="text-saffron">*</span> {renderFieldBadge('editable')}
+                    State {renderFieldBadge('editable')}
                   </label>
                   <select
                     disabled={!canEditField('editable')}
@@ -465,9 +480,10 @@ export function JuryPersonalDetailsPage() {
                     onChange={(e) => setValues({ ...values, state: e.target.value })}
                     className={inputClass}
                   >
-                    {STATES.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
+                    <option value="">Select state</option>
+                    {STATES.map(([en]) => (
+                      <option key={en} value={en}>
+                        {en}
                       </option>
                     ))}
                   </select>
@@ -475,11 +491,10 @@ export function JuryPersonalDetailsPage() {
 
                 <div>
                   <label className="mb-1 block text-xs font-bold text-muted">
-                    City <span className="text-saffron">*</span> {renderFieldBadge('editable')}
+                    City {renderFieldBadge('editable')}
                   </label>
                   <input
                     type="text"
-                    required
                     disabled={!canEditField('editable')}
                     value={values.city}
                     onChange={(e) => setValues({ ...values, city: e.target.value })}
@@ -503,8 +518,7 @@ export function JuryPersonalDetailsPage() {
 
                 <div>
                   <label className="mb-1 block text-xs font-bold text-muted">
-                    Government ID Type <span className="text-saffron">*</span>{' '}
-                    {renderFieldBadge('locked')}
+                    Government ID Type {renderFieldBadge('locked')}
                   </label>
                   <select
                     disabled={!canEditField('locked')}
@@ -512,6 +526,7 @@ export function JuryPersonalDetailsPage() {
                     onChange={(e) => setValues({ ...values, id_type: e.target.value })}
                     className={inputClass}
                   >
+                    <option value="">Select ID type</option>
                     {ID_TYPES.map(([k, en]) => (
                       <option key={k} value={k}>
                         {en}
@@ -522,8 +537,7 @@ export function JuryPersonalDetailsPage() {
 
                 <div>
                   <label className="mb-1 block text-xs font-bold text-muted">
-                    Government ID Document <span className="text-saffron">*</span>{' '}
-                    {renderFieldBadge('locked')}
+                    Government ID Document {renderFieldBadge('locked')}
                   </label>
                   {canEditField('locked') && (
                     <input
@@ -583,7 +597,7 @@ export function JuryPersonalDetailsPage() {
               <div className="mb-4 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <label className="text-xs font-bold text-muted">
-                    Education <span className="text-saffron">*</span> {renderFieldBadge('locked')}
+                    Education {renderFieldBadge('locked')}
                   </label>
                   {canEditField('locked') && (
                     <button
@@ -593,7 +607,7 @@ export function JuryPersonalDetailsPage() {
                           ...values,
                           education: [
                             ...values.education,
-                            { deg: 'master', sub: '', inst: '', year: '' },
+                            { deg: '', sub: '', inst: '', year: '' },
                           ],
                         })
                       }
@@ -615,6 +629,7 @@ export function JuryPersonalDetailsPage() {
                       }}
                       className={inputClass}
                     >
+                      <option value="">Select degree</option>
                       {MN_QUAL.map(([k, en]) => (
                         <option key={k} value={k}>
                           {en}
@@ -673,7 +688,7 @@ export function JuryPersonalDetailsPage() {
                   <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     <div>
                       <label className="mb-1 block text-xs font-bold text-muted">
-                        Organisation Name <span className="text-saffron">*</span>
+                        Organisation Name
                       </label>
                       <input
                         disabled={!canEditField('editable')}
@@ -684,7 +699,7 @@ export function JuryPersonalDetailsPage() {
                     </div>
                     <div>
                       <label className="mb-1 block text-xs font-bold text-muted">
-                        Organisation Type <span className="text-saffron">*</span>
+                        Organisation Type
                       </label>
                       <select
                         disabled={!canEditField('editable')}
@@ -692,6 +707,7 @@ export function JuryPersonalDetailsPage() {
                         onChange={(e) => setValues({ ...values, org_type: e.target.value })}
                         className={inputClass}
                       >
+                        <option value="">Select organisation type</option>
                         {MN_ORGT.map(([k, en]) => (
                           <option key={k} value={k}>
                             {en}
@@ -701,7 +717,7 @@ export function JuryPersonalDetailsPage() {
                     </div>
                     <div>
                       <label className="mb-1 block text-xs font-bold text-muted">
-                        Designation <span className="text-saffron">*</span>
+                        Designation
                       </label>
                       <input
                         disabled={!canEditField('editable')}
@@ -753,7 +769,7 @@ export function JuryPersonalDetailsPage() {
                 ) : (
                   <div className="max-w-xs">
                     <label className="mb-1 block text-xs font-bold text-muted">
-                      Independent Status <span className="text-saffron">*</span>
+                      Independent Status
                     </label>
                     <select
                       disabled={!canEditField('editable')}
@@ -761,6 +777,7 @@ export function JuryPersonalDetailsPage() {
                       onChange={(e) => setValues({ ...values, freelance_status: e.target.value })}
                       className={inputClass}
                     >
+                      <option value="">Select status</option>
                       {MN_FREE.map(([k, en]) => (
                         <option key={k} value={k}>
                           {en}
@@ -774,8 +791,7 @@ export function JuryPersonalDetailsPage() {
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <div>
                   <label className="mb-1 block text-xs font-bold text-muted">
-                    Years of Experience <span className="text-saffron">*</span>{' '}
-                    {renderFieldBadge('locked')}
+                    Years of Experience {renderFieldBadge('locked')}
                   </label>
                   <input
                     type="number"
@@ -799,6 +815,7 @@ export function JuryPersonalDetailsPage() {
                     onChange={(e) => setValues({ ...values, prev_judged: e.target.value })}
                     className={inputClass}
                   >
+                    <option value="">Select</option>
                     {PREV_JUDGED_OPTIONS.map((o) => (
                       <option key={o.value} value={o.value}>
                         {o.label}
@@ -828,12 +845,10 @@ export function JuryPersonalDetailsPage() {
 
                 <div className="sm:col-span-2 lg:col-span-3">
                   <label className="mb-1 block text-xs font-bold text-muted">
-                    Evaluation &amp; Domain Experience Summary <span className="text-saffron">*</span>{' '}
-                    {renderFieldBadge('locked')}
+                    Evaluation &amp; Domain Experience Summary {renderFieldBadge('locked')}
                   </label>
                   <textarea
                     rows={3}
-                    required
                     disabled={!canEditField('locked')}
                     value={values.research_summary}
                     onChange={(e) => setValues({ ...values, research_summary: e.target.value })}
@@ -843,11 +858,10 @@ export function JuryPersonalDetailsPage() {
 
                 <div className="sm:col-span-2 lg:col-span-3">
                   <label className="mb-1 block text-xs font-bold text-muted">
-                    Jury Bio <span className="text-saffron">*</span> {renderFieldBadge('locked')}
+                    Jury Bio {renderFieldBadge('locked')}
                   </label>
                   <textarea
                     rows={3}
-                    required
                     disabled={!canEditField('locked')}
                     value={values.bio}
                     onChange={(e) => setValues({ ...values, bio: e.target.value })}
@@ -887,7 +901,7 @@ export function JuryPersonalDetailsPage() {
               <div className="space-y-4">
                 <div>
                   <label className="mb-1.5 block text-xs font-bold text-muted">
-                    Domains <span className="text-saffron">*</span> {renderFieldBadge('locked')}
+                    Domains {renderFieldBadge('locked')}
                   </label>
                   <div className="flex flex-wrap gap-2">
                     {Object.entries(DOM).map(([k, d]) => {
@@ -913,8 +927,7 @@ export function JuryPersonalDetailsPage() {
 
                 <div>
                   <label className="mb-1.5 block text-xs font-bold text-muted">
-                    Expertise Areas <span className="text-saffron">*</span>{' '}
-                    {renderFieldBadge('editable')}
+                    Expertise Areas {renderFieldBadge('editable')}
                   </label>
                   <div className="flex flex-wrap gap-2">
                     {MN_EXP.map(([k, en]) => {
@@ -940,8 +953,7 @@ export function JuryPersonalDetailsPage() {
 
                 <div>
                   <label className="mb-1.5 block text-xs font-bold text-muted">
-                    Hackathons to Evaluate <span className="text-saffron">*</span>{' '}
-                    {renderFieldBadge('locked')}
+                    Hackathons to Evaluate {renderFieldBadge('locked')}
                   </label>
                   <div className="flex flex-wrap gap-2">
                     {HACKS.map((h) => {
@@ -968,8 +980,7 @@ export function JuryPersonalDetailsPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-xs font-bold text-muted">
-                      Evaluation Mode <span className="text-saffron">*</span>{' '}
-                      {renderFieldBadge('locked')}
+                      Evaluation Mode {renderFieldBadge('locked')}
                     </label>
                     <select
                       disabled={!canEditField('locked')}
@@ -977,6 +988,7 @@ export function JuryPersonalDetailsPage() {
                       onChange={(e) => setValues({ ...values, evaluation_mode: e.target.value })}
                       className={inputClass}
                     >
+                      <option value="">Select mode</option>
                       {MN_MODE.map(([k, en]) => (
                         <option key={k} value={k}>
                           {en}
@@ -987,8 +999,7 @@ export function JuryPersonalDetailsPage() {
 
                   <div>
                     <label className="mb-1.5 block text-xs font-bold text-muted">
-                      Languages <span className="text-saffron">*</span>{' '}
-                      {renderFieldBadge('editable')}
+                      Languages {renderFieldBadge('editable')}
                     </label>
                     <div className="flex flex-wrap gap-2">
                       {MN_LANGS.map(([k, en]) => {

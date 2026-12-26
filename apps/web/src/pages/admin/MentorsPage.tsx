@@ -65,6 +65,14 @@ export function MentorsPage() {
     logAudit(`Mentor ${status}`, `${mObj?.ref || id} · ${mObj?.name || ''}`);
   };
 
+  const removeMentor = (id: string, name: string) => {
+    updateAdm((prev) => ({
+      ...prev,
+      mentors: prev.mentors.filter((m) => m.id !== id),
+    }));
+    logAudit('Mentor removed', `${id} · ${name}`);
+  };
+
   const assignedCount = (mid: string) =>
     adm.apps.filter((a) => (a.mentors || []).some((x) => x.id === mid)).length;
 
@@ -122,15 +130,22 @@ export function MentorsPage() {
                           to={`${portalBase}/mentors/${m.id}`}
                           style={{ fontWeight: 700, color: 'var(--navy)', textDecoration: 'none' }}
                         >
-                          {m.sal} {m.name}
+                          {m.sal ? `${m.sal} ` : ''}{m.name}
                         </Link>
-                        <div className="muted" style={{ fontSize: 12 }}><code>{m.ref}</code> · {m.exp} yrs</div>
+                        {m.partnerId && (
+                          <span className="pill mute" style={{ marginLeft: 6 }}>
+                            Partner
+                          </span>
+                        )}
+                        <div className="muted" style={{ fontSize: 12 }}>
+                          <code>{m.ref}</code> · {m.exp ? `${m.exp} yrs` : '—'}
+                        </div>
                       </td>
                       <td>
-                        {m.org}
-                        <div className="muted" style={{ fontSize: 12 }}>{m.desig}</div>
+                        {m.org || '—'}
+                        <div className="muted" style={{ fontSize: 12 }}>{m.desig || m.free || '—'}</div>
                       </td>
-                      <td>{m.hacks.map(hackShort).join(', ')}</td>
+                      <td>{m.hacks.length ? m.hacks.map(hackShort).join(', ') : '—'}</td>
                       <td>{assigned} / {cap} teams</td>
                       <td><span className={`pill ${st[1]}`}>{st[0]}</span></td>
                       <td>
@@ -167,6 +182,14 @@ export function MentorsPage() {
                                   Withdraw approval
                                 </button>
                               )}
+                              <button
+                                type="button"
+                                className="btn btn-s btn-sm"
+                                style={{ color: '#C0262D' }}
+                                onClick={() => removeMentor(m.id, m.name)}
+                              >
+                                Remove
+                              </button>
                             </>
                           )}
                         </div>

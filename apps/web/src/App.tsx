@@ -39,6 +39,8 @@ import { ResultsPage } from './pages/admin/ResultsPage';
 import { TeamAccessPage } from './pages/admin/TeamAccessPage';
 import { AuditLogPage } from './pages/admin/AuditLogPage';
 import { UnauthorizedPathPage } from './pages/public/UnauthorizedPathPage';
+import { ParticipantDashboardPage } from './pages/participant/ParticipantDashboardPage';
+import { PartnerDashboardPage } from './pages/partner/PartnerDashboardPage';
 
 const ADMINS: UserRole[] = ['superadmin', 'admin'];
 
@@ -105,9 +107,8 @@ export function App() {
               <Route path="/jury/personal-details" element={guard(['jury'], <JuryPersonalDetailsPage />)} />
 
               <Route path="/partner" element={<Navigate to="/partner/dashboard" replace />} />
-              <Route path="/partner/dashboard" element={guard(['partner'], <AdminDashboardPage />)} />
-              <Route path="/partner/mentors" element={guard(['partner'], <MentorsPage />)} />
               <Route path="/partner/mentors/:id" element={guard(['partner'], <MentorProfilePage />)} />
+              <Route path="/partner/jury/:id" element={guard(['partner'], <JuryProfilePage />)} />
 
               <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
               <Route path="/admin/dashboard" element={guard(ADMINS, <AdminDashboardPage />)} />
@@ -124,6 +125,9 @@ export function App() {
               <Route path="/admin/audit" element={guard(ADMINS, <AuditLogPage />)} />
               <Route path="/admin/partners" element={guard(ADMINS, <AdminPartnersPage />)} />
 
+              <Route path="/partner/dashboard" element={guard(['partner'], <PartnerDashboardPage defaultTab="overview" />)} />
+              <Route path="/partner/mentors" element={guard(['partner'], <PartnerDashboardPage defaultTab="mentors" />)} />
+              <Route path="/partner/jury" element={guard(['partner'], <PartnerDashboardPage defaultTab="jury" />)} />
               <Route path="/participant/*" element={<UnauthorizedPathPage />} />
               <Route path="/mentor/*" element={<UnauthorizedPathPage />} />
               <Route path="/jury/*" element={<UnauthorizedPathPage />} />

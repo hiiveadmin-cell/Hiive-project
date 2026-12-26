@@ -8,13 +8,14 @@ import { apiFetch, hasApiBackend, setApiToken } from '../../lib/api';
 import { LOGIN_PATH } from '../../lib/authPaths';
 import { resolvePostAuthPath } from '../../lib/portalRoutes';
 import { supabase } from '../../lib/supabase';
-import { homeFor } from '../../components/RequireRole';
 
 const SIGNUP_ROLES: Array<{ value: UserRole; label: string }> = [
   { value: 'participant', label: 'Team Member' },
   { value: 'mentor', label: 'Mentor' },
   { value: 'jury', label: 'Jury Member' },
+  { value: 'partner', label: 'Partner' },
 ];
+const PARTNER_CATEGORIES = ['Universities', 'Industry', 'Community', 'Government'] as const;
 
 export function AdminSignupPage({ defaultRole }: { defaultRole?: UserRole }) {
   const { adm, signInDemo, updateAdm } = useApp();
@@ -30,6 +31,7 @@ export function AdminSignupPage({ defaultRole }: { defaultRole?: UserRole }) {
 
   const [step, setStep] = useState<'form' | 'otp'>('form');
   const [role, setRole] = useState<UserRole>(initialRole);
+  const [partnerCategory, setPartnerCategory] = useState<(typeof PARTNER_CATEGORIES)[number]>('Universities');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -63,7 +65,13 @@ export function AdminSignupPage({ defaultRole }: { defaultRole?: UserRole }) {
       if (hasApiBackend()) {
         const res = await apiFetch<{ challengeId: string; email: string; emailSent: boolean }>('/auth/signup', {
           method: 'POST',
-          body: JSON.stringify({ name: name.trim(), email: cleanEmail, password, role }),
+          body: JSON.stringify({
+            name: name.trim(),
+            email: cleanEmail,
+            password,
+            role,
+            ...(role === 'partner' ? { partnerCategory } : {}),
+          }),
         });
         if (!res.ok) {
           setErr(res.error);
@@ -80,7 +88,7 @@ export function AdminSignupPage({ defaultRole }: { defaultRole?: UserRole }) {
           email: cleanEmail,
           password,
           options: {
-            data: { name: name.trim(), role },
+            data: { name: name.trim(), role, ...(role === 'partner' ? { partnerCategory } : {}) },
           },
         });
         if (error) {
@@ -92,7 +100,12 @@ export function AdminSignupPage({ defaultRole }: { defaultRole?: UserRole }) {
         return;
       }
 
-      if (adm.users.some((u) => u.email.toLowerCase() === cleanEmail)) {
+      const existingLocalUser = adm.users.find((u) => u.email.toLowerCase() === cleanEmail);
+      const isPartnerPreadded =
+        existingLocalUser &&
+        !existingLocalUser.last &&
+        Boolean(existingLocalUser.mentorId || existingLocalUser.juryId);
+      if (existingLocalUser && !isPartnerPreadded) {
         setErr('An account with this email already exists.');
         return;
       }
@@ -143,6 +156,7 @@ export function AdminSignupPage({ defaultRole }: { defaultRole?: UserRole }) {
           name: name.trim(),
           email: cleanEmail,
           role,
+          ...(role === 'partner' ? { partnerCategory } : {}),
           hacks: role === 'superadmin' || role === 'admin' ? ['*'] : ['biodegradable-packaging'],
           active: true,
           last: new Date().toISOString(),
@@ -157,18 +171,48 @@ export function AdminSignupPage({ defaultRole }: { defaultRole?: UserRole }) {
         return;
       }
 
-      const uid = cleanEmail.split('@')[0].replace(/[^a-z0-9._-]/gi, '').slice(0, 24) || 'user';
+      const matchedMentor = adm.mentors.find((m) => m.email.trim().toLowerCase() === cleanEmail);
+      const matchedJury = (adm.juryMembers || []).find(
+        (j) => j.email.trim().toLowerCase() === cleanEmail
+      );
+      const existingLocalUser = adm.users.find((u) => u.email.toLowerCase() === cleanEmail);
+      const uid =
+        existingLocalUser?.id ||
+        cleanEmail.split('@')[0].replace(/[^a-z0-9._-]/gi, '').slice(0, 24) ||
+        'user';
+      const defaultHacks =
+        role === 'superadmin' || role === 'admin'
+          ? ['*']
+          : matchedMentor?.hacks.length
+            ? [...matchedMentor.hacks]
+            : matchedJury?.hacks.length
+              ? [...matchedJury.hacks]
+              : existingLocalUser?.hacks.length
+                ? [...existingLocalUser.hacks]
+                : ['biodegradable-packaging'];
       const newUser: AdminUser = {
         id: uid,
         name: name.trim(),
         email: cleanEmail,
         role,
-        hacks: role === 'superadmin' || role === 'admin' ? ['*'] : ['biodegradable-packaging'],
+        ...(role === 'partner' ? { partnerCategory } : {}),
+        ...(matchedMentor || existingLocalUser?.mentorId
+          ? { mentorId: matchedMentor?.id || existingLocalUser?.mentorId }
+          : {}),
+        ...(matchedJury || existingLocalUser?.juryId
+          ? { juryId: matchedJury?.id || existingLocalUser?.juryId }
+          : {}),
+        hacks: defaultHacks,
         active: true,
         last: new Date().toISOString(),
       };
       updateAdm((d) => {
-        d.users.push(newUser);
+        const idx = d.users.findIndex((u) => u.email.toLowerCase() === cleanEmail);
+        if (idx >= 0) {
+          d.users[idx] = newUser;
+        } else {
+          d.users.push(newUser);
+        }
         return d;
       });
       signInDemo(newUser.id, newUser);
@@ -207,6 +251,23 @@ export function AdminSignupPage({ defaultRole }: { defaultRole?: UserRole }) {
                   ))}
                 </select>
               </div>
+
+              {role === 'partner' && (
+                <div className="f-fld">
+                  <label>Category</label>
+                  <select
+                    required
+                    value={partnerCategory}
+                    onChange={(e) => setPartnerCategory(e.target.value as (typeof PARTNER_CATEGORIES)[number])}
+                  >
+                    {PARTNER_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="f-fld">
                 <label>Full Name</label>

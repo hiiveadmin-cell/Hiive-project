@@ -8,6 +8,7 @@ import { PageTransition } from '../../components/MotionPrimitives';
 import { decideJuryMember } from '../../lib/juryAdmin';
 import { getJuryOrgTypeLabel } from '../../lib/juryProfile';
 import { openStoredMediaFile, resolveDisplayFileName } from '../../lib/mediaFiles';
+import { getPortalBasePrefix } from '../../lib/portalRoutes';
 import {
   getDomainLabels,
   getExpertiseLabels,
@@ -33,6 +34,7 @@ export function JuryProfilePage() {
   }, [refreshAdminState]);
 
   const jury = (adm.juryMembers || []).find((j) => j.id === id);
+  const backPath = user ? `${getPortalBasePrefix(user.role)}/jury` : '/admin/jury';
 
   if (!user || !jury) {
     return (
@@ -40,7 +42,7 @@ export function JuryProfilePage() {
         <div className="rounded-2xl border border-line bg-card p-6 shadow-hiive">
           <p className="mt-0 text-sm text-ink">Jury member record was not found.</p>
           <Link
-            to="/admin/jury"
+            to={backPath}
             className="inline-flex items-center rounded-xl border border-line bg-bg px-3.5 py-2 text-xs font-bold text-ink no-underline hover:bg-honey-soft"
           >
             ← Back to jury members
@@ -88,12 +90,17 @@ export function JuryProfilePage() {
         <div data-section="admin-jury-profile" className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Link
-              to="/admin/jury"
+              to={backPath}
               className="inline-flex items-center rounded-xl border border-line bg-card px-3.5 py-2 text-xs font-bold text-ink no-underline hover:bg-honey-soft"
             >
               ← All jury members
             </Link>
             <div className="flex items-center gap-2">
+              {jury.partnerId && (
+                <span className="rounded-full border border-line bg-card px-2.5 py-0.5 text-xs font-bold text-muted">
+                  Partner
+                </span>
+              )}
               <span className="font-mono text-xs text-muted">{jury.ref}</span>
               <span
                 className={`rounded-full border px-3 py-0.5 text-xs font-bold ${
@@ -133,7 +140,8 @@ export function JuryProfilePage() {
                         : jury.free || 'Independent reviewer'}
                     </div>
                     <div className="mt-1 text-xs text-muted">
-                      {jury.city}, {jury.state} · Applied {formatPortalDate(jury.at)}
+                      {[jury.city, jury.state].filter(Boolean).join(', ') || 'Location not provided'} ·
+                      Applied {formatPortalDate(jury.at)}
                     </div>
                   </div>
                 </div>
@@ -145,7 +153,7 @@ export function JuryProfilePage() {
                   </div>
                   <div>
                     <span className="block text-xs font-bold text-muted">Mobile</span>
-                    <span className="text-ink">{jury.mobile}</span>
+                    <span className="text-ink">{jury.mobile || '—'}</span>
                   </div>
                   <div>
                     <span className="block text-xs font-bold text-muted">Organisation Type</span>
@@ -157,7 +165,7 @@ export function JuryProfilePage() {
                   </div>
                   <div>
                     <span className="block text-xs font-bold text-muted">Experience</span>
-                    <span className="text-ink">{jury.exp} years</span>
+                    <span className="text-ink">{jury.exp ? `${jury.exp} years` : '—'}</span>
                   </div>
                   <div>
                     <span className="block text-xs font-bold text-muted">Languages</span>

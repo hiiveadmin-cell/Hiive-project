@@ -86,9 +86,11 @@ export function PartnersSection() {
             className="ps-card"
             aria-label={`${partner.name} — ${lang === 'mr' ? partner.go[1] : partner.go[0]}`}
           >
-            <div className={partner.logoStyle === 'legrand' ? 'ps-logo ps-logo--legrand' : 'ps-logo'}>
-              <img src={partner.logo} alt={partner.logoAlt} />
-            </div>
+            {partner.logo && (
+              <div className={partner.logoStyle === 'legrand' ? 'ps-logo ps-logo--legrand' : 'ps-logo'}>
+                <img src={partner.logo} alt={partner.logoAlt} />
+              </div>
+            )}
             <span className="ps-name">{partner.name}</span>
             {partner.role && <span className="ps-role">{lang === 'mr' ? partner.role[1] : partner.role[0]}</span>}
             <span className="ps-go">{lang === 'mr' ? partner.go[1] : partner.go[0]}</span>

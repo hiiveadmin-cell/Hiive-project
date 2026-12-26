@@ -169,6 +169,7 @@ export function MentorProfilePage() {
                 {subtitle && <p className="mpf-sub">{subtitle}</p>}
                 <div className="mpf-pills">
                   <span className={`mpf-pill ${statusPill.tone}`}>{statusPill.label}</span>
+                  {mentor.partnerId && <span className="mpf-pill mute">Partner</span>}
                   {mentor.hacks.map((hk) => (
                     <span key={hk} className="mpf-pill mute">
                       {hackShort(hk)}
@@ -386,7 +387,7 @@ export function MentorProfilePage() {
                   </div>
                   <div className="mpf-meta-item">
                     <span className="mpf-lbl">Experience</span>
-                    <span className="mpf-val">{mentor.exp} years</span>
+                    <span className="mpf-val">{mentor.exp ? `${mentor.exp} years` : '—'}</span>
                   </div>
                   <div className="mpf-meta-item">
                     <span className="mpf-lbl">Mentored before</span>

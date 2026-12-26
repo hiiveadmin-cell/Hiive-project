@@ -122,14 +122,6 @@ juryRouter.patch('/jury-profile', async (req, res) => {
     res.status(400).json({ error: 'Enter a valid 10-digit mobile number' });
     return;
   }
-  if (!patch.state || !patch.city) {
-    res.status(400).json({ error: 'State and city are required' });
-    return;
-  }
-  if (!patch.areas?.length || !patch.langs?.length) {
-    res.status(400).json({ error: 'Expertise areas and languages cannot be empty' });
-    return;
-  }
 
   try {
     const updated = await updateVerifiedJuryInSupabase(existing, patch);

@@ -21,13 +21,13 @@ function toDbRow(record: MentorRecord) {
     salutation: record.sal || null,
     full_name: record.name,
     gender: record.gender || null,
-    nationality: record.nat || 'indian',
+    nationality: record.nat || null,
     email: record.email.trim().toLowerCase(),
     mobile: record.mobile,
-    state: record.state || 'Maharashtra',
-    city: record.city,
+    state: record.state ?? '',
+    city: record.city ?? '',
     linkedin_url: record.li || null,
-    id_type: record.idt,
+    id_type: record.idt ?? '',
     id_file_path: record.idf || null,
     photo_path: record.photo || null,
     education: record.edu || [],
@@ -54,15 +54,16 @@ function toDbRow(record: MentorRecord) {
     scholar_url: record.scholar || null,
     bio: record.bio || '',
     hackathons: record.hacks || [],
-    hours_per_month: record.hours || '5-8',
-    mentoring_mode: record.mode || 'both',
-    languages: record.langs?.length ? record.langs : ['en'],
+    hours_per_month: record.hours ?? '',
+    mentoring_mode: record.mode ?? '',
+    languages: Array.isArray(record.langs) ? record.langs : [],
     cv_file_path: record.cv || null,
     status: record.status,
     decision_reason: record.decided?.reason || null,
     decision_note: record.decided?.note || null,
     decided_at: record.decided?.at || null,
     is_sample: Boolean(record.sample),
+    ...(record.partnerId ? { partner_id: record.partnerId } : {}),
   };
 }
 
@@ -80,13 +81,13 @@ export function mapMentorRowToRecord(row: Record<string, unknown>): MentorRecord
     sal: String(row.salutation || ''),
     name: String(row.full_name || ''),
     gender: String(row.gender || ''),
-    nat: String(row.nationality || 'indian'),
+    nat: String(row.nationality || ''),
     email: String(row.email || ''),
     mobile: String(row.mobile || ''),
-    state: String(row.state || 'Maharashtra'),
+    state: String(row.state || ''),
     city: String(row.city || ''),
     li: String(row.linkedin_url || ''),
-    idt: String(row.id_type || 'aadhaar'),
+    idt: String(row.id_type || ''),
     idf: String(row.id_file_path || ''),
     photo: String(row.photo_path || ''),
     edu: Array.isArray(row.education) ? (row.education as MentorEducation[]) : [],
@@ -108,18 +109,19 @@ export function mapMentorRowToRecord(row: Record<string, unknown>): MentorRecord
     doms: Array.isArray(row.domains) ? (row.domains as string[]) : [],
     areas: Array.isArray(row.expertise_areas) ? (row.expertise_areas as string[]) : [],
     research: String(row.research_summary || ''),
-    pubs: row.publications_count != null ? String(row.publications_count) : '0',
-    pat: row.patents_count != null ? String(row.patents_count) : '0',
+    pubs: row.publications_count != null && Number(row.publications_count) > 0 ? String(row.publications_count) : '',
+    pat: row.patents_count != null && Number(row.patents_count) > 0 ? String(row.patents_count) : '',
     scholar: String(row.scholar_url || ''),
     bio: String(row.bio || ''),
     hacks: Array.isArray(row.hackathons) ? (row.hackathons as string[]) : [],
-    hours: String(row.hours_per_month || '5-8'),
-    mode: String(row.mentoring_mode || 'both'),
-    langs: Array.isArray(row.languages) ? (row.languages as string[]) : ['en'],
+    hours: String(row.hours_per_month || ''),
+    mode: String(row.mentoring_mode || ''),
+    langs: Array.isArray(row.languages) ? (row.languages as string[]) : [],
     cv: String(row.cv_file_path || ''),
     status,
     at: row.created_at ? String(row.created_at) : new Date().toISOString(),
     sample: Boolean(row.is_sample),
+    ...(row.partner_id ? { partnerId: String(row.partner_id) } : {}),
     ...(decidedAt || decReason || decNote
       ? {
           decided: {
@@ -163,8 +165,11 @@ export async function syncMentorsFromSupabase(state: AdminState): Promise<void> 
       );
       if (user) {
         user.mentorId = mentor.id;
-        if (mentor.status === 'approved' && mentor.hacks.length) {
-          user.hacks = [...mentor.hacks];
+        if (mentor.status === 'approved') {
+          user.active = true;
+          if (mentor.hacks.length) {
+            user.hacks = [...mentor.hacks];
+          }
         }
       }
     }
@@ -177,21 +182,41 @@ export async function upsertMentorInSupabase(record: MentorRecord): Promise<Ment
   const sb = getSupabaseAdmin();
   if (!sb) return record;
 
-  const { data, error } = await sb
+  const dbRow = toDbRow(record);
+  let { data, error } = await sb
     .from('mentors')
-    .upsert(toDbRow(record), { onConflict: 'email' })
+    .upsert(dbRow, { onConflict: 'email' })
     .select('*')
     .single();
+
+  if (error?.code === '42703') {
+    const { partner_id: _omitted, ...legacyRow } = dbRow as Record<string, unknown>;
+    const retry = await sb
+      .from('mentors')
+      .upsert(legacyRow, { onConflict: 'email' })
+      .select('*')
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error || !data) {
     throw new Error(error?.message || 'Failed to persist mentor profile');
   }
 
   const saved = mapMentorRowToRecord(data as Record<string, unknown>);
+  if (!saved.partnerId && record.partnerId) {
+    saved.partnerId = record.partnerId;
+  }
   if (isUuid(saved.id)) {
+    const profilePatch: Record<string, unknown> = { mentor_id: saved.id };
+    if (saved.status === 'approved') {
+      profilePatch.hackathon_scope = saved.hacks;
+      profilePatch.active = true;
+    }
     await sb
       .from('profiles')
-      .update({ mentor_id: saved.id })
+      .update(profilePatch)
       .eq('email', saved.email.trim().toLowerCase());
   }
   return saved;
@@ -204,7 +229,7 @@ export function sanitizeVerifiedMentorPatch(body: Record<string, unknown>): Part
       : 'yes';
 
   const patch: Partial<MentorRecord> = {
-    state: String(body.state || 'Maharashtra').trim(),
+    state: String(body.state || '').trim(),
     city: String(body.city || '').trim(),
     mobile: String(body.mobile || '').trim(),
     li: String(body.li ?? body.linkedin_url ?? '').trim(),
@@ -350,13 +375,13 @@ export function buildMentorRecordFromPayload(
     sal: String(body.sal ?? body.salutation ?? ''),
     name: String(body.name ?? body.full_name ?? defaults.name ?? '').trim(),
     gender: String(body.gender ?? ''),
-    nat: String(body.nat ?? body.nationality ?? 'indian'),
+    nat: String(body.nat ?? body.nationality ?? ''),
     email,
     mobile: String(body.mobile ?? '').trim(),
-    state: String(body.state ?? 'Maharashtra').trim(),
+    state: String(body.state ?? '').trim(),
     city: String(body.city ?? '').trim(),
     li: String(body.li ?? body.linkedin_url ?? '').trim(),
-    idt: String(body.idt ?? body.id_type ?? 'aadhaar'),
+    idt: String(body.idt ?? body.id_type ?? ''),
     idf: String(body.idf ?? body.id_file_path ?? ''),
     photo: String(body.photo ?? body.photo_path ?? ''),
     edu: Array.isArray(body.edu) ? (body.edu as MentorEducation[]) : [],
@@ -373,25 +398,19 @@ export function buildMentorRecordFromPayload(
     noc: String(body.noc ?? body.noc_file_path ?? ''),
     free: String(body.free ?? body.freelance_status ?? ''),
     exp: Number(body.exp ?? body.experience_years ?? 0),
-    prevm: String(body.prevm ?? body.prev_mentored ?? 'no'),
+    prevm: String(body.prevm ?? body.prev_mentored ?? ''),
     prevmDet: String(body.prevmDet ?? body.prev_mentored_details ?? ''),
     doms: Array.isArray(body.doms) ? (body.doms as string[]) : [],
     areas: Array.isArray(body.areas) ? (body.areas as string[]) : [],
     research: String(body.research ?? body.research_summary ?? ''),
-    pubs: String(body.pubs ?? body.publications_count ?? '0'),
-    pat: String(body.pat ?? body.patents_count ?? '0'),
+    pubs: String(body.pubs ?? body.publications_count ?? ''),
+    pat: String(body.pat ?? body.patents_count ?? ''),
     scholar: String(body.scholar ?? body.scholar_url ?? ''),
     bio: String(body.bio ?? ''),
-    hacks:
-      Array.isArray(body.hacks) && body.hacks.length
-        ? (body.hacks as string[])
-        : ['biodegradable-packaging'],
-    hours: String(body.hours ?? body.hours_per_month ?? '5-8'),
-    mode: String(body.mode ?? body.mentoring_mode ?? 'both'),
-    langs:
-      Array.isArray(body.langs) && body.langs.length
-        ? (body.langs as string[])
-        : ['en'],
+    hacks: Array.isArray(body.hacks) ? (body.hacks as string[]) : [],
+    hours: String(body.hours ?? body.hours_per_month ?? ''),
+    mode: String(body.mode ?? body.mentoring_mode ?? ''),
+    langs: Array.isArray(body.langs) ? (body.langs as string[]) : [],
     cv: String(body.cv ?? body.cv_file_path ?? ''),
     status: 'pending',
     at: defaults.at || new Date().toISOString(),

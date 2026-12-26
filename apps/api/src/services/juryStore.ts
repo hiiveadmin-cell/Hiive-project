@@ -27,13 +27,13 @@ function toDbRow(record: JuryMemberRecord) {
     salutation: record.sal || null,
     full_name: record.name,
     gender: record.gender || null,
-    nationality: record.nat || 'indian',
+    nationality: record.nat || null,
     email: record.email.trim().toLowerCase(),
     mobile: record.mobile,
-    state: record.state || 'Maharashtra',
-    city: record.city,
+    state: record.state ?? '',
+    city: record.city ?? '',
     linkedin_url: record.li || null,
-    id_type: record.idt,
+    id_type: record.idt ?? '',
     id_file_path: record.idf || null,
     photo_path: record.photo || null,
     education: record.edu || [],
@@ -60,14 +60,15 @@ function toDbRow(record: JuryMemberRecord) {
     scholar_url: record.scholar || null,
     bio: record.bio || '',
     hackathons: record.hacks || [],
-    evaluation_mode: record.mode || 'both',
-    languages: record.langs?.length ? record.langs : ['en'],
+    evaluation_mode: record.mode ?? '',
+    languages: Array.isArray(record.langs) ? record.langs : [],
     cv_file_path: record.cv || null,
     status: record.status,
     decision_reason: record.decided?.reason || null,
     decision_note: record.decided?.note || null,
     decided_at: record.decided?.at || null,
     is_sample: Boolean(record.sample),
+    ...(record.partnerId ? { partner_id: record.partnerId } : {}),
   };
 }
 
@@ -85,13 +86,13 @@ export function mapJuryRowToRecord(row: Record<string, unknown>): JuryMemberReco
     sal: String(row.salutation || ''),
     name: String(row.full_name || ''),
     gender: String(row.gender || ''),
-    nat: String(row.nationality || 'indian'),
+    nat: String(row.nationality || ''),
     email: String(row.email || ''),
     mobile: String(row.mobile || ''),
-    state: String(row.state || 'Maharashtra'),
+    state: String(row.state || ''),
     city: String(row.city || ''),
     li: String(row.linkedin_url || ''),
-    idt: String(row.id_type || 'aadhaar'),
+    idt: String(row.id_type || ''),
     idf: String(row.id_file_path || ''),
     photo: String(row.photo_path || ''),
     edu: Array.isArray(row.education) ? (row.education as MentorEducation[]) : [],
@@ -113,17 +114,18 @@ export function mapJuryRowToRecord(row: Record<string, unknown>): JuryMemberReco
     doms: Array.isArray(row.domains) ? (row.domains as string[]) : [],
     areas: Array.isArray(row.expertise_areas) ? (row.expertise_areas as string[]) : [],
     research: String(row.research_summary || ''),
-    pubs: row.publications_count != null ? String(row.publications_count) : '0',
-    pat: row.patents_count != null ? String(row.patents_count) : '0',
+    pubs: row.publications_count != null && Number(row.publications_count) > 0 ? String(row.publications_count) : '',
+    pat: row.patents_count != null && Number(row.patents_count) > 0 ? String(row.patents_count) : '',
     scholar: String(row.scholar_url || ''),
     bio: String(row.bio || ''),
     hacks: Array.isArray(row.hackathons) ? (row.hackathons as string[]) : [],
-    mode: String(row.evaluation_mode || 'both'),
-    langs: Array.isArray(row.languages) ? (row.languages as string[]) : ['en'],
+    mode: String(row.evaluation_mode || ''),
+    langs: Array.isArray(row.languages) ? (row.languages as string[]) : [],
     cv: String(row.cv_file_path || ''),
     status,
     at: row.created_at ? String(row.created_at) : new Date().toISOString(),
     sample: Boolean(row.is_sample),
+    ...(row.partner_id ? { partnerId: String(row.partner_id) } : {}),
     ...(decidedAt || decReason || decNote
       ? {
           decided: {
@@ -171,8 +173,11 @@ export async function syncJuryFromSupabase(state: AdminState): Promise<void> {
       );
       if (user) {
         user.juryId = jury.id;
-        if (jury.status === 'approved' && jury.hacks.length) {
-          user.hacks = [...jury.hacks];
+        if (jury.status === 'approved') {
+          user.active = true;
+          if (jury.hacks.length) {
+            user.hacks = [...jury.hacks];
+          }
         }
       }
     }
@@ -185,11 +190,23 @@ export async function upsertJuryInSupabase(record: JuryMemberRecord): Promise<Ju
   const sb = getSupabaseAdmin();
   if (!sb) return record;
 
-  const { data, error } = await sb
+  const dbRow = toDbRow(record);
+  let { data, error } = await sb
     .from('jury_members')
-    .upsert(toDbRow(record), { onConflict: 'email' })
+    .upsert(dbRow, { onConflict: 'email' })
     .select('*')
     .single();
+
+  if (error?.code === '42703') {
+    const { partner_id: _omitted, ...legacyRow } = dbRow as Record<string, unknown>;
+    const retry = await sb
+      .from('jury_members')
+      .upsert(legacyRow, { onConflict: 'email' })
+      .select('*')
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error) {
     if (isMissingRelationOrColumn(error)) {
@@ -202,10 +219,18 @@ export async function upsertJuryInSupabase(record: JuryMemberRecord): Promise<Ju
   }
 
   const saved = mapJuryRowToRecord(data as Record<string, unknown>);
+  if (!saved.partnerId && record.partnerId) {
+    saved.partnerId = record.partnerId;
+  }
   if (isUuid(saved.id)) {
+    const profilePatch: Record<string, unknown> = { jury_id: saved.id };
+    if (saved.status === 'approved') {
+      profilePatch.hackathon_scope = saved.hacks;
+      profilePatch.active = true;
+    }
     const { error: profErr } = await sb
       .from('profiles')
-      .update({ jury_id: saved.id })
+      .update(profilePatch)
       .eq('email', saved.email.trim().toLowerCase());
     if (profErr && !isMissingRelationOrColumn(profErr)) {
       console.error('[juryStore] Failed to update profile jury_id:', profErr);
@@ -218,7 +243,7 @@ export function sanitizeVerifiedJuryPatch(body: Record<string, unknown>): Partia
   const assoc = body.assoc === 'no' || body.assoc_org === false ? 'no' : 'yes';
 
   return {
-    state: String(body.state || 'Maharashtra').trim(),
+    state: String(body.state || '').trim(),
     city: String(body.city || '').trim(),
     mobile: String(body.mobile || '').trim(),
     li: String(body.li ?? body.linkedin_url ?? '').trim(),
@@ -373,13 +398,13 @@ export function buildJuryRecordFromPayload(
     sal: String(body.sal ?? body.salutation ?? ''),
     name: String(body.name ?? body.full_name ?? defaults.name ?? '').trim(),
     gender: String(body.gender ?? ''),
-    nat: String(body.nat ?? body.nationality ?? 'indian'),
+    nat: String(body.nat ?? body.nationality ?? ''),
     email,
-    mobile: String(body.mobile ?? '').trim(),
-    state: String(body.state ?? 'Maharashtra').trim(),
+    mobile: String(body.mobile ?? body.phone ?? '').trim(),
+    state: String(body.state ?? '').trim(),
     city: String(body.city ?? '').trim(),
     li: String(body.li ?? body.linkedin_url ?? '').trim(),
-    idt: String(body.idt ?? body.id_type ?? 'aadhaar'),
+    idt: String(body.idt ?? body.id_type ?? ''),
     idf: String(body.idf ?? body.id_file_path ?? ''),
     photo: String(body.photo ?? body.photo_path ?? ''),
     edu: Array.isArray(body.edu) ? (body.edu as MentorEducation[]) : [],
@@ -396,24 +421,18 @@ export function buildJuryRecordFromPayload(
     noc: String(body.noc ?? body.noc_file_path ?? ''),
     free: String(body.free ?? body.freelance_status ?? ''),
     exp: Number(body.exp ?? body.experience_years ?? 0),
-    prevEval: String(body.prevEval ?? body.prev_judged ?? 'no'),
+    prevEval: String(body.prevEval ?? body.prev_judged ?? ''),
     prevEvalDet: String(body.prevEvalDet ?? body.prev_judged_details ?? ''),
     doms: Array.isArray(body.doms) ? (body.doms as string[]) : [],
     areas: Array.isArray(body.areas) ? (body.areas as string[]) : [],
     research: String(body.research ?? body.research_summary ?? ''),
-    pubs: String(body.pubs ?? body.publications_count ?? '0'),
-    pat: String(body.pat ?? body.patents_count ?? '0'),
+    pubs: String(body.pubs ?? body.publications_count ?? ''),
+    pat: String(body.pat ?? body.patents_count ?? ''),
     scholar: String(body.scholar ?? body.scholar_url ?? ''),
     bio: String(body.bio ?? ''),
-    hacks:
-      Array.isArray(body.hacks) && body.hacks.length
-        ? (body.hacks as string[])
-        : ['biodegradable-packaging'],
-    mode: String(body.mode ?? body.evaluation_mode ?? 'both'),
-    langs:
-      Array.isArray(body.langs) && body.langs.length
-        ? (body.langs as string[])
-        : ['en'],
+    hacks: Array.isArray(body.hacks) ? (body.hacks as string[]) : [],
+    mode: String(body.mode ?? body.evaluation_mode ?? ''),
+    langs: Array.isArray(body.langs) ? (body.langs as string[]) : [],
     cv: String(body.cv ?? body.cv_file_path ?? ''),
     status: 'pending',
     at: defaults.at || new Date().toISOString(),
@@ -427,6 +446,19 @@ export function resolveVisibleJuryForUser(
 ): JuryMemberRecord[] {
   if (can('juryMembers', user)) {
     return juryMembers;
+  }
+  if (user.role === 'partner') {
+    return juryMembers
+      .filter((j) => j.partnerId === user.id || j.status === 'approved')
+      .map((j) =>
+        j.partnerId === user.id
+          ? j
+          : {
+              ...j,
+              idf: '',
+              noc: '',
+            }
+      );
   }
   if (user.role === 'jury') {
     const cleanEmail = user.email.trim().toLowerCase();

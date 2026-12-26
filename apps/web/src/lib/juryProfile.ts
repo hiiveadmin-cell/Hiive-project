@@ -5,6 +5,7 @@ import {
   type JuryMemberRecord,
   type MentorCert,
   type MentorEducation,
+  type PartnerOrganizationDefaults,
 } from '@hiive/shared';
 import { lookupTupleLabel } from './mentorDetails';
 
@@ -67,93 +68,98 @@ export const PREV_JUDGED_OPTIONS = [
 export function createInitialJuryFormValues(user: AdminUser): JuryFormValues {
   const defaultHacks = user.hacks.filter((h) => h && h !== '*');
   return {
-    salutation: 'Dr.',
+    salutation: '',
     full_name: user.name || '',
     gender: '',
-    nationality: 'indian',
+    nationality: '',
     email: user.email || '',
     mobile: '',
-    state: 'Maharashtra',
+    state: '',
     city: '',
     linkedin_url: '',
-    id_type: 'aadhaar',
+    id_type: '',
     id_file_path: '',
     photo_path: '',
-    education: [{ deg: 'master', sub: '', inst: '', year: '' }],
+    education: [{ deg: '', sub: '', inst: '', year: '' }],
     certifications: [],
     cert_files: [],
     assoc_org: true,
     org_name: '',
-    org_type: 'academic',
+    org_type: '',
     designation: '',
     department: '',
     org_city: '',
     org_since: '',
     org_email: '',
     noc_file_path: '',
-    freelance_status: 'consultant',
-    experience_years: 5,
-    prev_judged: 'no',
+    freelance_status: '',
+    experience_years: 0,
+    prev_judged: '',
     prev_judged_details: '',
-    domains: ['technology'],
+    domains: [],
     expertise_areas: [],
     research_summary: '',
-    publications_count: '0',
-    patents_count: '0',
+    publications_count: '',
+    patents_count: '',
     scholar_url: '',
     bio: '',
-    hackathons: defaultHacks.length ? defaultHacks : ['biodegradable-packaging'],
-    evaluation_mode: 'both',
-    languages: ['en'],
+    hackathons: defaultHacks,
+    evaluation_mode: '',
+    languages: [],
     cv_file_path: '',
   };
 }
 
 export function juryRecordToFormValues(
   record: JuryMemberRecord,
-  user: AdminUser
+  user: AdminUser,
+  partnerDefaults?: PartnerOrganizationDefaults
 ): JuryFormValues {
   return {
-    salutation: record.sal || 'Dr.',
+    salutation: record.sal || '',
     full_name: record.name || user.name || '',
     gender: record.gender || '',
-    nationality: record.nat || 'indian',
+    nationality: record.nat || '',
     email: record.email || user.email || '',
     mobile: record.mobile || '',
-    state: record.state || 'Maharashtra',
+    state: record.state || '',
     city: record.city || '',
     linkedin_url: record.li || '',
-    id_type: record.idt || 'aadhaar',
+    id_type: record.idt || '',
     id_file_path: record.idf || '',
     photo_path: record.photo || '',
     education: record.edu?.length
       ? record.edu.map((e) => ({ ...e }))
-      : [{ deg: 'master', sub: '', inst: '', year: '' }],
+      : [{ deg: '', sub: '', inst: '', year: '' }],
     certifications: record.certs?.length ? record.certs.map((c) => ({ ...c })) : [],
     cert_files: record.certFiles ? [...record.certFiles] : [],
     assoc_org: record.assoc !== 'no',
-    org_name: record.org || '',
-    org_type: record.orgt || 'academic',
+    org_name: record.org || partnerDefaults?.org || '',
+    org_type: record.orgt || partnerDefaults?.orgt || '',
     designation: record.desig || '',
     department: record.dept || '',
     org_city: record.orgCity || '',
     org_since: record.orgSince || '',
-    org_email: record.orgEmail || '',
+    org_email: record.orgEmail || partnerDefaults?.orgEmail || '',
     noc_file_path: record.noc || '',
-    freelance_status: record.free || 'consultant',
+    freelance_status: record.free || '',
     experience_years: Number(record.exp || 0),
-    prev_judged: record.prevEval || 'no',
+    prev_judged: record.prevEval || '',
     prev_judged_details: record.prevEvalDet || '',
     domains: record.doms ? [...record.doms] : [],
     expertise_areas: record.areas ? [...record.areas] : [],
     research_summary: record.research || '',
-    publications_count: record.pubs ?? '0',
-    patents_count: record.pat ?? '0',
+    publications_count: record.pubs ?? '',
+    patents_count: record.pat ?? '',
     scholar_url: record.scholar || '',
     bio: record.bio || '',
-    hackathons: record.hacks ? [...record.hacks] : ['biodegradable-packaging'],
-    evaluation_mode: record.mode || 'both',
-    languages: record.langs?.length ? [...record.langs] : ['en'],
+    hackathons: record.hacks?.length
+      ? [...record.hacks]
+      : partnerDefaults?.hacks
+        ? [...partnerDefaults.hacks]
+        : [],
+    evaluation_mode: record.mode || '',
+    languages: record.langs ? [...record.langs] : [],
     cv_file_path: record.cv || '',
   };
 }
@@ -162,48 +168,19 @@ export function validateJuryApplication(values: JuryFormValues): string | null {
   if (!values.full_name.trim()) return 'Enter your full name.';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) return 'Enter a valid email address.';
   if (!/^\d{10}$/.test(values.mobile.trim())) return 'Enter a valid 10-digit mobile number.';
-  if (!values.state.trim()) return 'Select your state.';
-  if (!values.city.trim()) return 'Enter your city.';
   if (values.linkedin_url.trim() && !/^https?:\/\/.+\..+/i.test(values.linkedin_url.trim())) {
     return 'LinkedIn URL must start with http:// or https://.';
   }
-  if (!values.id_type.trim()) return 'Select an ID type.';
-  if (!values.id_file_path.trim()) return 'Upload your government ID document.';
-  const validEdu = values.education.some((e) => e.deg.trim() && e.inst.trim());
-  if (!validEdu) return 'Add at least one education entry with degree and institution.';
-  if (values.assoc_org) {
-    if (!values.org_name.trim()) return 'Enter your organisation name.';
-    if (!values.org_type.trim()) return 'Select your organisation type.';
-    if (!values.designation.trim()) return 'Enter your designation.';
-  } else if (!values.freelance_status.trim()) {
-    return 'Select your independent / freelance status.';
-  }
-  if (!values.domains.length) return 'Select at least one domain.';
-  if (!values.expertise_areas.length) return 'Select at least one expertise area.';
-  if (!values.research_summary.trim()) return 'Enter your evaluation or domain experience summary.';
-  if (!values.bio.trim()) return 'Enter your jury bio.';
-  if (!values.hackathons.length) return 'Select at least one hackathon.';
-  if (!values.evaluation_mode.trim()) return 'Select evaluation mode.';
-  if (!values.languages.length) return 'Select at least one language.';
   return null;
 }
 
 export function validateVerifiedJuryUpdates(values: JuryFormValues): string | null {
-  if (!/^\d{10}$/.test(values.mobile.trim())) return 'Enter a valid 10-digit mobile number.';
-  if (!values.state.trim()) return 'Select your state.';
-  if (!values.city.trim()) return 'Enter your city.';
+  if (!/^\d{10}$/.test(values.mobile.trim())) {
+    return 'Enter a valid 10-digit mobile number.';
+  }
   if (values.linkedin_url.trim() && !/^https?:\/\/.+\..+/i.test(values.linkedin_url.trim())) {
     return 'LinkedIn URL must start with http:// or https://.';
   }
-  if (values.assoc_org) {
-    if (!values.org_name.trim()) return 'Enter your organisation name.';
-    if (!values.org_type.trim()) return 'Select your organisation type.';
-    if (!values.designation.trim()) return 'Enter your designation.';
-  } else if (!values.freelance_status.trim()) {
-    return 'Select your independent / freelance status.';
-  }
-  if (!values.expertise_areas.length) return 'Select at least one expertise area.';
-  if (!values.languages.length) return 'Select at least one language.';
   return null;
 }
 
@@ -244,16 +221,16 @@ export function formValuesToJuryRecord(
     sal: values.salutation.trim(),
     name: values.full_name.trim(),
     gender: values.gender.trim(),
-    nat: values.nationality.trim() || 'indian',
+    nat: values.nationality.trim(),
     email: cleanEmail,
     mobile: values.mobile.trim(),
-    state: values.state.trim() || 'Maharashtra',
+    state: values.state.trim(),
     city: values.city.trim(),
     li: values.linkedin_url.trim(),
     idt: values.id_type.trim(),
     idf: values.id_file_path.trim(),
     photo: values.photo_path.trim(),
-    edu: values.education.filter((e) => e.deg.trim() || e.inst.trim()),
+    edu: values.education.filter((e) => e.deg.trim() || e.sub.trim() || e.inst.trim() || e.year.trim()),
     certs: values.certifications.filter((c) => c.name.trim() || c.body.trim()),
     certFiles: [...values.cert_files],
     assoc: values.assoc_org ? 'yes' : 'no',
@@ -272,8 +249,8 @@ export function formValuesToJuryRecord(
     doms: [...values.domains],
     areas: [...values.expertise_areas],
     research: values.research_summary.trim(),
-    pubs: String(values.publications_count ?? '0').trim(),
-    pat: String(values.patents_count ?? '0').trim(),
+    pubs: String(values.publications_count ?? '').trim(),
+    pat: String(values.patents_count ?? '').trim(),
     scholar: values.scholar_url.trim(),
     bio: values.bio.trim(),
     hacks: [...values.hackathons],

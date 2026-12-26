@@ -127,18 +127,23 @@ export function JuryMembersPage() {
                             {j.sal ? `${j.sal} ` : ''}
                             {j.name}
                           </Link>
+                          {j.partnerId && (
+                            <span className="ml-1.5 inline-block rounded-full border border-line bg-bg px-2 py-0.5 text-[10px] font-bold text-muted">
+                              Partner
+                            </span>
+                          )}
                           <div className="text-xs text-muted">
-                            <code>{j.ref}</code> · {j.exp} yrs
+                            <code>{j.ref}</code> · {j.exp ? `${j.exp} yrs` : '—'}
                           </div>
                         </td>
                         <td className="py-3 pr-4">
                           <div className="text-ink">{j.org || 'Independent'}</div>
-                          <div className="text-xs text-muted">{j.desig || j.free}</div>
+                          <div className="text-xs text-muted">{j.desig || j.free || '—'}</div>
                         </td>
                         <td className="py-3 pr-4 text-xs text-ink">
-                          {j.hacks.map(hackShort).join(', ')}
+                          {j.hacks.length ? j.hacks.map(hackShort).join(', ') : '—'}
                         </td>
-                        <td className="py-3 pr-4 text-xs capitalize text-muted">{j.mode}</td>
+                        <td className="py-3 pr-4 text-xs capitalize text-muted">{j.mode || '—'}</td>
                         <td className="py-3 pr-4">
                           <span
                             className={`inline-block rounded-full border px-2.5 py-0.5 text-xs font-bold ${pillCls}`}

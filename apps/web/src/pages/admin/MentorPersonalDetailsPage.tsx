@@ -11,6 +11,7 @@ import {
   MN_ORGT,
   MN_QUAL,
   STATES,
+  resolvePartnerOrganizationDefaults,
   type MentorRecord,
 } from '@hiive/shared';
 import { useApp } from '../../context/AppContext';
@@ -46,13 +47,22 @@ export function MentorPersonalDetailsPage() {
   }, [refreshAdminState]);
 
   const existingRecord = findMentorRecordForUser(user, adm.mentors);
+  const partnerUser = existingRecord?.partnerId
+    ? adm.users.find((u) => u.id === existingRecord.partnerId) || {
+        id: existingRecord.partnerId,
+        name: existingRecord.org || existingRecord.partnerId,
+        email: existingRecord.orgEmail || '',
+        hacks: existingRecord.hacks || [],
+      }
+    : undefined;
+  const partnerDefaults = partnerUser ? resolvePartnerOrganizationDefaults(partnerUser) : undefined;
   const recordSignature = existingRecord
-    ? `${existingRecord.id}|${existingRecord.status}|${existingRecord.mobile}|${existingRecord.state}|${existingRecord.city}|${existingRecord.org}`
+    ? `${existingRecord.id}|${existingRecord.status}|${existingRecord.mobile}|${existingRecord.state}|${existingRecord.city}|${existingRecord.org}|${(existingRecord.areas || []).length}|${(existingRecord.langs || []).length}`
     : 'none';
 
   const [values, setValues] = useState<MentorFormValues>(() =>
     existingRecord && user
-      ? mentorRecordToFormValues(existingRecord, user)
+      ? mentorRecordToFormValues(existingRecord, user, partnerDefaults)
       : createInitialMentorFormValues(
           user || { id: '', name: '', email: '', role: 'mentor', hacks: [], active: true }
         )
@@ -66,7 +76,7 @@ export function MentorPersonalDetailsPage() {
     if (!user) return;
     setValues(
       existingRecord
-        ? mentorRecordToFormValues(existingRecord, user)
+        ? mentorRecordToFormValues(existingRecord, user, partnerDefaults)
         : createInitialMentorFormValues(user)
     );
   }, [recordSignature, user]);
@@ -76,6 +86,7 @@ export function MentorPersonalDetailsPage() {
   const status = existingRecord?.status;
   const isApproved = status === 'approved';
   const isPending = status === 'pending';
+  const isPartnerPreApproved = Boolean(existingRecord?.partnerId);
   const canSubmitApplication = !existingRecord || status === 'rejected';
 
   const canEditField = (group: FieldGroup): boolean => {
@@ -290,7 +301,9 @@ export function MentorPersonalDetailsPage() {
                 {status === 'rejected' &&
                   'Your previous mentor application was not approved. Review the note below, update your details, and resubmit.'}
                 {isApproved &&
-                  'Your mentor account is verified and all Mentor Portal tabs are unlocked. Core application fields are locked; only state, city, mobile, LinkedIn URL, photo, organisation details, expertise areas, and languages can be updated.'}
+                  (isPartnerPreApproved
+                    ? 'Your mentor account was added and approved via a Partner organisation. Core application fields are locked; you can update your contact, organisation, expertise areas, and language details below.'
+                    : 'Your mentor account is verified and all Mentor Portal tabs are unlocked. Core application fields are locked; only state, city, mobile, LinkedIn URL, photo, organisation details, expertise areas, and languages can be updated.')}
               </p>
               {existingRecord && (
                 <div className="mpd-status-meta">
@@ -353,6 +366,7 @@ export function MentorPersonalDetailsPage() {
                     value={values.salutation}
                     onChange={(e) => setValues((p) => ({ ...p, salutation: e.target.value }))}
                   >
+                    <option value="">Select</option>
                     {SALUTATION_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>
                         {opt}
@@ -396,6 +410,7 @@ export function MentorPersonalDetailsPage() {
                     value={values.nationality}
                     onChange={(e) => setValues((p) => ({ ...p, nationality: e.target.value }))}
                   >
+                    <option value="">Select</option>
                     {NATIONALITY_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {opt.label}
@@ -433,15 +448,13 @@ export function MentorPersonalDetailsPage() {
                 </div>
 
                 <div className="mpd-fld">
-                  <label>
-                    State <span className="req">*</span> {renderFieldBadge('editable')}
-                  </label>
+                  <label>State {renderFieldBadge('editable')}</label>
                   <select
-                    required
                     disabled={!canEditField('editable')}
                     value={values.state}
                     onChange={(e) => setValues((p) => ({ ...p, state: e.target.value }))}
                   >
+                    <option value="">Select state</option>
                     {STATES.map(([en]) => (
                       <option key={en} value={en}>
                         {en}
@@ -451,11 +464,8 @@ export function MentorPersonalDetailsPage() {
                 </div>
 
                 <div className="mpd-fld">
-                  <label>
-                    City <span className="req">*</span> {renderFieldBadge('editable')}
-                  </label>
+                  <label>City {renderFieldBadge('editable')}</label>
                   <input
-                    required
                     disabled={!canEditField('editable')}
                     value={values.city}
                     onChange={(e) => setValues((p) => ({ ...p, city: e.target.value }))}
@@ -474,15 +484,13 @@ export function MentorPersonalDetailsPage() {
                 </div>
 
                 <div className="mpd-fld">
-                  <label>
-                    Government ID Type <span className="req">*</span> {renderFieldBadge('locked')}
-                  </label>
+                  <label>Government ID Type {renderFieldBadge('locked')}</label>
                   <select
-                    required
                     disabled={!canEditField('locked')}
                     value={values.id_type}
                     onChange={(e) => setValues((p) => ({ ...p, id_type: e.target.value }))}
                   >
+                    <option value="">Select ID type</option>
                     {ID_TYPES.map(([key, label]) => (
                       <option key={key} value={key}>
                         {label}
@@ -492,9 +500,7 @@ export function MentorPersonalDetailsPage() {
                 </div>
 
                 <div className="mpd-fld">
-                  <label>
-                    ID Document <span className="req">*</span> {renderFieldBadge('locked')}
-                  </label>
+                  <label>ID Document {renderFieldBadge('locked')}</label>
                   <div className="mpd-file-row">
                     {canEditField('locked') && (
                       <input
@@ -564,11 +570,8 @@ export function MentorPersonalDetailsPage() {
                 {values.assoc_org ? (
                   <>
                     <div className="mpd-fld">
-                      <label>
-                        Organisation Name <span className="req">*</span> {renderFieldBadge('editable')}
-                      </label>
+                      <label>Organisation Name {renderFieldBadge('editable')}</label>
                       <input
-                        required
                         disabled={!canEditField('editable')}
                         value={values.org_name}
                         onChange={(e) => setValues((p) => ({ ...p, org_name: e.target.value }))}
@@ -576,15 +579,13 @@ export function MentorPersonalDetailsPage() {
                     </div>
 
                     <div className="mpd-fld">
-                      <label>
-                        Organisation Type <span className="req">*</span> {renderFieldBadge('editable')}
-                      </label>
+                      <label>Organisation Type {renderFieldBadge('editable')}</label>
                       <select
-                        required
                         disabled={!canEditField('editable')}
                         value={values.org_type}
                         onChange={(e) => setValues((p) => ({ ...p, org_type: e.target.value }))}
                       >
+                        <option value="">Select organisation type</option>
                         {MN_ORGT.map(([key, label]) => (
                           <option key={key} value={key}>
                             {label}
@@ -594,11 +595,8 @@ export function MentorPersonalDetailsPage() {
                     </div>
 
                     <div className="mpd-fld">
-                      <label>
-                        Designation <span className="req">*</span> {renderFieldBadge('editable')}
-                      </label>
+                      <label>Designation {renderFieldBadge('editable')}</label>
                       <input
-                        required
                         disabled={!canEditField('editable')}
                         value={values.designation}
                         onChange={(e) => setValues((p) => ({ ...p, designation: e.target.value }))}
@@ -664,17 +662,16 @@ export function MentorPersonalDetailsPage() {
                 ) : (
                   <div className="mpd-fld">
                     <label>
-                      Independent / Freelance Status <span className="req">*</span>{' '}
-                      {renderFieldBadge('editable')}
+                      Independent / Freelance Status {renderFieldBadge('editable')}
                     </label>
                     <select
-                      required
                       disabled={!canEditField('editable')}
                       value={values.freelance_status}
                       onChange={(e) =>
                         setValues((p) => ({ ...p, freelance_status: e.target.value }))
                       }
                     >
+                      <option value="">Select status</option>
                       {MN_FREE.map(([key, label]) => (
                         <option key={key} value={key}>
                           {label}
@@ -685,13 +682,10 @@ export function MentorPersonalDetailsPage() {
                 )}
 
                 <div className="mpd-fld">
-                  <label>
-                    Experience (Years) <span className="req">*</span> {renderFieldBadge('locked')}
-                  </label>
+                  <label>Experience (Years) {renderFieldBadge('locked')}</label>
                   <input
                     type="number"
                     min={0}
-                    required
                     disabled={!canEditField('locked')}
                     value={values.experience_years}
                     onChange={(e) =>
@@ -707,6 +701,7 @@ export function MentorPersonalDetailsPage() {
                     value={values.prev_mentored}
                     onChange={(e) => setValues((p) => ({ ...p, prev_mentored: e.target.value }))}
                   >
+                    <option value="">Select</option>
                     {PREV_MENTORED_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {opt.label}
@@ -740,7 +735,7 @@ export function MentorPersonalDetailsPage() {
                     onClick={() =>
                       setValues((p) => ({
                         ...p,
-                        education: [...p.education, { deg: 'bachelor', sub: '', inst: '', year: '' }],
+                        education: [...p.education, { deg: '', sub: '', inst: '', year: '' }],
                       }))
                     }
                   >
@@ -786,6 +781,7 @@ export function MentorPersonalDetailsPage() {
                             }))
                           }
                         >
+                          <option value="">Select degree</option>
                           {MN_QUAL.map(([key, label]) => (
                             <option key={key} value={key}>
                               {label}
@@ -992,9 +988,7 @@ export function MentorPersonalDetailsPage() {
 
               <div className="mpd-grid">
                 <div className="mpd-fld mpd-full">
-                  <label>
-                    Domains <span className="req">*</span> {renderFieldBadge('locked')}
-                  </label>
+                  <label>Domains {renderFieldBadge('locked')}</label>
                   <div className="mpd-chip-grid">
                     {Object.entries(DOM).map(([key, meta]) => (
                       <button
@@ -1011,9 +1005,7 @@ export function MentorPersonalDetailsPage() {
                 </div>
 
                 <div className="mpd-fld mpd-full">
-                  <label>
-                    Expertise Areas <span className="req">*</span> {renderFieldBadge('editable')}
-                  </label>
+                  <label>Expertise Areas {renderFieldBadge('editable')}</label>
                   <div className="mpd-chip-grid">
                     {MN_EXP.map(([key, label]) => (
                       <button
@@ -1030,13 +1022,9 @@ export function MentorPersonalDetailsPage() {
                 </div>
 
                 <div className="mpd-fld mpd-full">
-                  <label>
-                    Research / Domain Summary <span className="req">*</span>{' '}
-                    {renderFieldBadge('locked')}
-                  </label>
+                  <label>Research / Domain Summary {renderFieldBadge('locked')}</label>
                   <textarea
                     rows={3}
-                    required
                     disabled={!canEditField('locked')}
                     value={values.research_summary}
                     onChange={(e) => setValues((p) => ({ ...p, research_summary: e.target.value }))}
@@ -1096,12 +1084,9 @@ export function MentorPersonalDetailsPage() {
                 </div>
 
                 <div className="mpd-fld mpd-full">
-                  <label>
-                    Mentor Bio <span className="req">*</span> {renderFieldBadge('locked')}
-                  </label>
+                  <label>Mentor Bio {renderFieldBadge('locked')}</label>
                   <textarea
                     rows={3}
-                    required
                     disabled={!canEditField('editable')}
                     value={values.bio}
                     onChange={(e) => setValues((p) => ({ ...p, bio: e.target.value }))}
@@ -1119,9 +1104,7 @@ export function MentorPersonalDetailsPage() {
 
               <div className="mpd-grid">
                 <div className="mpd-fld mpd-full">
-                  <label>
-                    Hackathons <span className="req">*</span> {renderFieldBadge('locked')}
-                  </label>
+                  <label>Hackathons {renderFieldBadge('locked')}</label>
                   <div className="mpd-chip-grid">
                     {HACKS.map((h) => (
                       <button
@@ -1138,15 +1121,13 @@ export function MentorPersonalDetailsPage() {
                 </div>
 
                 <div className="mpd-fld">
-                  <label>
-                    Hours per Month <span className="req">*</span> {renderFieldBadge('locked')}
-                  </label>
+                  <label>Hours per Month {renderFieldBadge('locked')}</label>
                   <select
-                    required
                     disabled={!canEditField('locked')}
                     value={values.hours_per_month}
                     onChange={(e) => setValues((p) => ({ ...p, hours_per_month: e.target.value }))}
                   >
+                    <option value="">Select hours</option>
                     {MN_HOURS.map(([key, label]) => (
                       <option key={key} value={key}>
                         {label}
@@ -1156,15 +1137,13 @@ export function MentorPersonalDetailsPage() {
                 </div>
 
                 <div className="mpd-fld">
-                  <label>
-                    Mentoring Mode <span className="req">*</span> {renderFieldBadge('locked')}
-                  </label>
+                  <label>Mentoring Mode {renderFieldBadge('locked')}</label>
                   <select
-                    required
                     disabled={!canEditField('locked')}
                     value={values.mentoring_mode}
                     onChange={(e) => setValues((p) => ({ ...p, mentoring_mode: e.target.value }))}
                   >
+                    <option value="">Select mode</option>
                     {MN_MODE.map(([key, label]) => (
                       <option key={key} value={key}>
                         {label}
@@ -1174,9 +1153,7 @@ export function MentorPersonalDetailsPage() {
                 </div>
 
                 <div className="mpd-fld mpd-full">
-                  <label>
-                    Languages <span className="req">*</span> {renderFieldBadge('editable')}
-                  </label>
+                  <label>Languages {renderFieldBadge('editable')}</label>
                   <div className="mpd-chip-grid">
                     {MN_LANGS.map(([key, label]) => (
                       <button

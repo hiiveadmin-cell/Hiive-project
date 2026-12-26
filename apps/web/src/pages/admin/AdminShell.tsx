@@ -70,7 +70,8 @@ export function AdminShell({
               <div>
                 <strong>{user.name}</strong>
                 <span>
-                  {ROLES[user.role]} · {scopeLabel}
+                  {ROLES[user.role]}
+                  {user.partnerCategory ? ` (${user.partnerCategory})` : ''} · {scopeLabel}
                 </span>
               </div>
             </div>

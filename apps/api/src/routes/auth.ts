@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { ADM_PASS, ROLES, type AdminUser, type UserRole } from '@hiive/shared';
+import { ADM_PASS, ROLES, type AdminUser, type PartnerSignupCategory, type UserRole } from '@hiive/shared';
 import { authLimiter } from '../middleware/rateLimit.js';
 import { clearSession, requireAuth, signAuthToken } from '../middleware/auth.js';
 import { dataStore } from '../services/dataStore.js';
@@ -17,6 +17,7 @@ const pendingOtps = new Map<
     purpose: 'signup';
     name?: string;
     role?: UserRole;
+    partnerCategory?: PartnerSignupCategory;
     email: string;
     password?: string;
     otp: string;
@@ -43,7 +44,7 @@ async function findOrHydrateUser(identifier: string, password: string): Promise<
   if (!user && sb) {
     const { data: prof } = await sb
       .from('profiles')
-      .select('legacy_id, full_name, email, role, hackathon_scope, mentor_id, active')
+      .select('legacy_id, full_name, email, role, partner_category, hackathon_scope, mentor_id, jury_id, active')
       .or(`email.eq.${clean},legacy_id.eq.${clean}`)
       .maybeSingle();
 
@@ -53,11 +54,41 @@ async function findOrHydrateUser(identifier: string, password: string): Promise<
         name: prof.full_name,
         email: prof.email,
         role: prof.role as UserRole,
+        ...(prof.partner_category ? { partnerCategory: prof.partner_category as PartnerSignupCategory } : {}),
         hacks: Array.isArray(prof.hackathon_scope) && prof.hackathon_scope.length ? prof.hackathon_scope : ['biodegradable-packaging'],
         active: prof.active !== false,
         ...(prof.mentor_id ? { mentorId: String(prof.mentor_id) } : {}),
+        ...(prof.jury_id ? { juryId: String(prof.jury_id) } : {}),
       };
       dataStore.getState().users.push(user);
+    } else if (clean.includes('@')) {
+      const [{ data: mRow }, { data: jRow }] = await Promise.all([
+        sb.from('mentors').select('id, full_name, email, hackathons, status').eq('email', clean).maybeSingle(),
+        sb.from('jury_members').select('id, full_name, email, hackathons, status').eq('email', clean).maybeSingle(),
+      ]);
+      if (mRow && mRow.status === 'approved') {
+        user = {
+          id: `mn_${String(mRow.id).slice(0, 12)}`,
+          name: String(mRow.full_name || clean),
+          email: clean,
+          role: 'mentor',
+          hacks: Array.isArray(mRow.hackathons) && mRow.hackathons.length ? (mRow.hackathons as string[]) : ['biodegradable-packaging'],
+          active: true,
+          mentorId: String(mRow.id),
+        };
+        dataStore.getState().users.push(user);
+      } else if (jRow && jRow.status === 'approved') {
+        user = {
+          id: `jr_${String(jRow.id).slice(0, 12)}`,
+          name: String(jRow.full_name || clean),
+          email: clean,
+          role: 'jury',
+          hacks: Array.isArray(jRow.hackathons) && jRow.hackathons.length ? (jRow.hackathons as string[]) : ['biodegradable-packaging'],
+          active: true,
+          juryId: String(jRow.id),
+        };
+        dataStore.getState().users.push(user);
+      }
     }
   }
 
@@ -74,12 +105,15 @@ async function findOrHydrateUser(identifier: string, password: string): Promise<
       if (!error && data.user) {
         passwordValid = true;
         if (!user) {
-          const meta = data.user.user_metadata as { name?: string; role?: UserRole; user_id?: string } | undefined;
+          const meta = data.user.user_metadata as
+            | { name?: string; role?: UserRole; partnerCategory?: PartnerSignupCategory; user_id?: string }
+            | undefined;
           user = {
             id: meta?.user_id || data.user.id,
             name: meta?.name || emailToTry.split('@')[0],
             email: emailToTry,
             role: meta?.role || 'participant',
+            ...(meta?.partnerCategory ? { partnerCategory: meta.partnerCategory } : {}),
             hacks: meta?.role === 'superadmin' || meta?.role === 'admin' ? ['*'] : ['biodegradable-packaging'],
             active: true,
           };
@@ -144,6 +178,7 @@ const signupSchema = z.object({
   email: z.string().email(),
   password: z.string().min(8),
   role: z.enum(['superadmin', 'admin', 'jury', 'partner', 'mentor', 'participant']).default('participant'),
+  partnerCategory: z.enum(['Universities', 'Industry', 'Community', 'Government']).optional(),
 });
 
 authRouter.post('/signup', authLimiter, async (req, res) => {
@@ -155,13 +190,28 @@ authRouter.post('/signup', authLimiter, async (req, res) => {
 
   const email = parsed.data.email.trim().toLowerCase();
   const sb = getSupabaseAdmin();
-  if (dataStore.getUserByEmail(email)) {
-    res.status(409).json({ error: 'An account with this email already exists.' });
-    return;
-  }
+  let existingProfileHasAuth = false;
   if (sb) {
-    const { data: existing } = await sb.from('profiles').select('email').eq('email', email).maybeSingle();
+    const { data: existing } = await sb
+      .from('profiles')
+      .select('email, auth_user_id')
+      .eq('email', email)
+      .maybeSingle();
     if (existing) {
+      existingProfileHasAuth = Boolean(existing.auth_user_id);
+      if (existingProfileHasAuth) {
+        res.status(409).json({ error: 'An account with this email already exists.' });
+        return;
+      }
+    }
+  } else if (dataStore.getUserByEmail(email)) {
+    const existingMemUser = dataStore.getUserByEmail(email);
+    const isPartnerPreadded =
+      (existingMemUser?.role === 'mentor' &&
+        dataStore.getState().mentors.some((m) => m.email.toLowerCase() === email && m.partnerId)) ||
+      (existingMemUser?.role === 'jury' &&
+        (dataStore.getState().juryMembers || []).some((j) => j.email.toLowerCase() === email && j.partnerId));
+    if (!isPartnerPreadded) {
       res.status(409).json({ error: 'An account with this email already exists.' });
       return;
     }
@@ -174,6 +224,7 @@ authRouter.post('/signup', authLimiter, async (req, res) => {
     purpose: 'signup',
     name: parsed.data.name.trim(),
     role: parsed.data.role,
+    partnerCategory: parsed.data.partnerCategory,
     email,
     password: parsed.data.password,
     otp,
@@ -231,26 +282,70 @@ authRouter.post('/verify-otp', authLimiter, async (req, res) => {
     }
 
     const role: UserRole = entry.role || 'participant';
-    const hacks = role === 'superadmin' || role === 'admin' ? ['*'] : ['biodegradable-packaging'];
+    const sb = getSupabaseAdmin();
+    const existingStateUser = dataStore.getUserByEmail(entry.email);
+    let linkedMentorId = existingStateUser?.mentorId;
+    let linkedJuryId = existingStateUser?.juryId;
+    let hacks =
+      existingStateUser?.hacks?.length
+        ? [...existingStateUser.hacks]
+        : role === 'superadmin' || role === 'admin'
+          ? ['*']
+          : ['biodegradable-packaging'];
+
+    if (sb) {
+      if (role === 'mentor' && !linkedMentorId) {
+        const { data: mRow } = await sb
+          .from('mentors')
+          .select('id, hackathons')
+          .eq('email', entry.email)
+          .maybeSingle();
+        if (mRow?.id) {
+          linkedMentorId = String(mRow.id);
+          if (Array.isArray(mRow.hackathons) && mRow.hackathons.length) {
+            hacks = mRow.hackathons as string[];
+          }
+        }
+      } else if (role === 'jury' && !linkedJuryId) {
+        const { data: jRow } = await sb
+          .from('jury_members')
+          .select('id, hackathons')
+          .eq('email', entry.email)
+          .maybeSingle();
+        if (jRow?.id) {
+          linkedJuryId = String(jRow.id);
+          if (Array.isArray(jRow.hackathons) && jRow.hackathons.length) {
+            hacks = jRow.hackathons as string[];
+          }
+        }
+      }
+    }
 
     const newUser: AdminUser = {
-      id: uid,
-      name: entry.name || uid,
+      id: existingStateUser?.id || uid,
+      name: entry.name || existingStateUser?.name || uid,
       email: entry.email,
       role,
+      ...(role === 'partner' && entry.partnerCategory ? { partnerCategory: entry.partnerCategory } : {}),
+      ...(linkedMentorId ? { mentorId: linkedMentorId } : {}),
+      ...(linkedJuryId ? { juryId: linkedJuryId } : {}),
       hacks,
       active: true,
       last: new Date().toISOString(),
     };
 
-    const sb = getSupabaseAdmin();
     if (sb && entry.password) {
       let authUserId: string | null = null;
       const { data: created, error: adminErr } = await sb.auth.admin.createUser({
         email: entry.email,
         password: entry.password,
         email_confirm: true,
-        user_metadata: { name: newUser.name, role: newUser.role, user_id: uid },
+        user_metadata: {
+          name: newUser.name,
+          role: newUser.role,
+          ...(newUser.partnerCategory ? { partnerCategory: newUser.partnerCategory } : {}),
+          user_id: uid,
+        },
       });
       if (!adminErr && created?.user?.id) {
         authUserId = created.user.id;
@@ -260,7 +355,14 @@ authRouter.post('/verify-otp', authLimiter, async (req, res) => {
           ? await authSb.auth.signUp({
               email: entry.email,
               password: entry.password,
-              options: { data: { name: newUser.name, role: newUser.role, user_id: uid } },
+              options: {
+                data: {
+                  name: newUser.name,
+                  role: newUser.role,
+                  ...(newUser.partnerCategory ? { partnerCategory: newUser.partnerCategory } : {}),
+                  user_id: uid,
+                },
+              },
             })
           : { data: { user: null }, error: new Error('Supabase Auth client unavailable') };
         if (signUpErr) {
@@ -270,25 +372,59 @@ authRouter.post('/verify-otp', authLimiter, async (req, res) => {
         }
       }
 
-      const { error: profErr } = await sb.from('profiles').upsert(
-        {
-          auth_user_id: authUserId,
-          legacy_id: uid,
-          full_name: newUser.name,
-          email: newUser.email,
-          role: newUser.role,
-          hackathon_scope: hacks,
-          active: true,
-          last_sign_in_at: new Date().toISOString(),
-        },
-        { onConflict: 'email' }
-      );
-      if (profErr) {
-        console.error('[auth/signup] Supabase profiles upsert error:', profErr.message);
+      if (newUser.role === 'partner') {
+        const catMap: Record<string, string> = {
+          Universities: 'education',
+          Industry: 'corporates',
+          Community: 'ngo',
+          Government: 'ngo',
+        };
+        const { error: spErr } = await sb.from('site_partners').upsert(
+          {
+            id: uid,
+            category: catMap[newUser.partnerCategory || ''] || 'corporates',
+            name: newUser.name,
+            url: 'https://hiive.in',
+            logo: '',
+            description_en: newUser.partnerCategory ? `${newUser.partnerCategory} partner` : 'Partner',
+            sort: Math.floor(Date.now() / 1000),
+          },
+          { onConflict: 'id' }
+        );
+        if (spErr) {
+          console.error('[auth/signup] Supabase site_partners upsert error:', spErr.message);
+        }
+      } else {
+        const { error: profErr } = await sb.from('profiles').upsert(
+          {
+            auth_user_id: authUserId,
+            legacy_id: newUser.id,
+            full_name: newUser.name,
+            email: newUser.email,
+            role: newUser.role,
+            partner_category: null,
+            ...(newUser.mentorId ? { mentor_id: newUser.mentorId } : {}),
+            ...(newUser.juryId ? { jury_id: newUser.juryId } : {}),
+            hackathon_scope: hacks,
+            active: true,
+            last_sign_in_at: new Date().toISOString(),
+          },
+          { onConflict: 'email' }
+        );
+        if (profErr) {
+          console.error('[auth/signup] Supabase profiles upsert error:', profErr.message);
+        }
       }
     }
 
-    dataStore.getState().users.push(newUser);
+    const existingMemIdx = dataStore
+      .getState()
+      .users.findIndex((u) => u.email.toLowerCase() === newUser.email.toLowerCase());
+    if (existingMemIdx >= 0) {
+      dataStore.getState().users[existingMemIdx] = newUser;
+    } else {
+      dataStore.getState().users.push(newUser);
+    }
     dataStore.logAudit(newUser.id, `Signed up as ${ROLES[role]}`, newUser.email);
     const token = signAuthToken(newUser);
     res.json({ token, user: newUser });

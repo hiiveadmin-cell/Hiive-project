@@ -227,6 +227,7 @@ publicRouter.post('/registrations', publicWriteLimiter, async (req, res) => {
 publicRouter.post('/mentors', publicWriteLimiter, async (req, res) => {
   const ref = `HIV-MN-${String(Math.floor(100000 + Math.random() * 900000))}`;
   const body = (req.body || {}) as Record<string, unknown>;
+  const cleanEmail = String(body.email || '').trim().toLowerCase();
   const id = 'mn' + Date.now().toString(36);
   let record = buildMentorRecordFromPayload(body, { id, ref });
   try {
@@ -234,12 +235,17 @@ publicRouter.post('/mentors', publicWriteLimiter, async (req, res) => {
   } catch (err) {
     console.error('[public/mentors] Failed to persist mentor to Supabase:', err);
   }
+  const partnerId = String(body.partnerId || '');
+  if (partnerId) {
+    record.partnerId = partnerId;
+    await getSupabaseAdmin()?.from('mentors').update({ partner_id: partnerId }).eq('email', cleanEmail);
+  }
   dataStore.getState().mentors.unshift(record);
   dataStore.logAudit('public', 'Mentor application received', `${record.ref} · ${body.name || 'Mentor'}`);
 
   await enqueueNotification({
     type: 'mentor_ack',
-    recipient: body.email || '',
+    recipient: cleanEmail,
     channels: ['email'],
     payload: { ref: record.ref, name: body.name },
   });

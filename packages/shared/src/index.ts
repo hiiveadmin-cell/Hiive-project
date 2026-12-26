@@ -7,4 +7,5 @@ export * from './jury.js';
 export * from './scoringMetrics.js';
 export * from './hierarchicalScores.js';
 export * from './adminScoreOverride.js';
+export * from './partnerDefaults.js';
 export * from './seed.js';
